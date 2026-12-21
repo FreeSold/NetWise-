@@ -1,0 +1,63 @@
+{
+  "PaddleOCR": [
+    {
+      "text": "支付宝",
+      "confidence": 0.9999764561653137,
+      "frame": {
+        "width": 144,
+        "top": 64,
+        "left": 48,
+        "height": 51
+      }
+    },
+    {
+      "text": "余额宝",
+      "confidence": 0.9996387362480164,
+      "frame": {
+        "width": 145,
+        "top": 214,
+        "left": 47,
+        "height": 51
+      }
+    },
+    {
+      "text": "1234.56",
+      "confidence": 0.9998305439949036,
+      "frame": {
+        "width": 173,
+        "top": 220,
+        "left": 537,
+        "height": 39
+      }
+    }
+  ],
+  "ML Kit": [
+    {
+      "text": "支付宝",
+      "frame": {
+        "left": 50,
+        "top": 61,
+        "width": 136,
+        "height": 50
+      }
+    },
+    {
+      "text": "余额宝",
+      "frame": {
+        "left": 49,
+        "top": 211,
+        "width": 138,
+        "height": 48
+      }
+    },
+    {
+      "text": "1234.56",
+      "frame": {
+        "left": 537,
+        "top": 217,
+        "width": 170,
+        "height": 39
+      }
+    }
+  ]
+}

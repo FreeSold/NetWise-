@@ -1,3 +1,4 @@
+import { afterLabel, pairLines, readAmount, type OcrLine, type AmountMatch } from "../ocr/amounts";
 import {
   OCR_CUSTOM_MODULE_SCOPE_PREFIX,
   type CustomRecognitionModule,
@@ -8,15 +9,15 @@ import {
   type ScreenType
 } from "../domain/types";
 import { normalizeOcrRuleScreenScope } from "../storage/ocrRuleScopeNormalize";
-import { buildRuleSummary, parseMoney, safeAsset } from "./shared";
+import { buildRuleSummary, safeAsset } from "./shared";
 
 type Template = {
   type: Exclude<ScreenType, "custom">;
   keywords: string[];
-  parse: (raw: string) => ParsedAsset[];
+  parse: (raw: Scan) => ParsedAsset[];
 };
 
-const NUMBER_RE = /-?\d[\d,]*(?:\.\d{1,2})?/g;
+type Scan = { lines: string[]; positioned: boolean; warnings: string[] };
 
 function toLines(raw: string): string[] {
   return raw
@@ -29,115 +30,66 @@ function includesAny(text: string, words: string[]): boolean {
   return words.some((word) => text.includes(word));
 }
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function pickClosestInlineAmount(line: string, label: string): number | null {
-  const inlineMatch = line.match(new RegExp(`${escapeRegExp(label)}[^\\d-]{0,8}(-?\\d[\\d,]*(?:\\.\\d{1,2})?)`));
-  if (!inlineMatch?.[1]) {
-    return null;
-  }
-  return parseMoney(inlineMatch[1]);
-}
-
-function isMostlyAmountLine(line: string): boolean {
-  const normalized = line.replace(/[¥$,\s]/g, "");
-  return /^[-+]?\d+(?:\.\d{1,2})?(?:[%＋+]\d+(?:\.\d{1,2})?)?$/.test(normalized);
-}
-
-type PickMeta = { amount: number; matchedLabel: string };
-
 function pickAmountByLabelWithMeta(
-  lines: string[],
-  label: string | string[],
-  options?: {
-    excludeKeywords?: string[];
-    allowNegative?: boolean;
-    sameLineOnly?: boolean;
-    lookAheadLines?: number;
-  }
-): PickMeta | null {
-  const excludeKeywords = options?.excludeKeywords ?? [];
+  scan: Scan, label: string | string[],
+  options: { excludeKeywords?: string[]; lookAheadLines?: number; custom?: boolean } = {}
+) {
   const labels = Array.isArray(label) ? label : [label];
-  const lookAheadLines = options?.sameLineOnly ? 0 : Math.max(1, options?.lookAheadLines ?? 1);
-  const candidates: PickMeta[] = [];
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    const matchedLabel = labels.find((item) => line.includes(item));
-    if (!matchedLabel) {
-      continue;
+  const candidates: Array<AmountMatch & { matchedLabel: string; rank: number }> = [];
+  scan.lines.forEach((original, i) => {
+    const line = original.replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g, "$1");
+    const matchedLabel = labels.find(l => line.includes(l) || (options.custom && compactForMatch(line).includes(l)));
+    if (!matchedLabel || includesAny(line, options.excludeKeywords ?? [])) return;
+    let tail: string;
+    if (line.includes(matchedLabel)) {
+      tail = line.slice(line.indexOf(matchedLabel) + matchedLabel.length);
+    } else {
+      // Custom Latin anchors can be split by OCR spaces. Preserve spacing in the number.
+      const compact = compactForMatch(line);
+      const count = compact.indexOf(matchedLabel) + matchedLabel.length;
+      let end = 0;
+      for (let n = 0; n < count && end < line.length; end++) if (!/\s/.test(line[end])) n++;
+      tail = line.slice(end);
     }
-    if (includesAny(line, excludeKeywords)) {
-      continue;
+    let amount = afterLabel(tail);
+    let rank = 0;
+    if (!amount && options.custom && !/[％%]/.test(tail)) {
+      const suffix = tail.match(/^[^0-9０-９+−-]*?([+−-]?[0-9０-９].*)$/);
+      if (suffix) amount = readAmount(suffix[1]);
     }
-
-    const inlineAmount = pickClosestInlineAmount(line, matchedLabel);
-    if (inlineAmount !== null) {
-      candidates.push({ amount: inlineAmount, matchedLabel });
-      continue;
-    }
-
-    const sameLineNumbers = line.match(NUMBER_RE) ?? [];
-    for (const rawNum of sameLineNumbers) {
-      const value = parseMoney(rawNum);
-      if (value !== null) {
-        candidates.push({ amount: value, matchedLabel });
+    if (!amount && !scan.positioned && /^[\s:：（）()元]*$/.test(tail)) {
+      for (let step = 1; step <= (options.lookAheadLines ?? 1); step++) {
+        const next = scan.lines[i + step];
+        if (!next) break;
+        amount = readAmount(next);
+        if (amount) { rank = step; break; }
+        if (/[0-9收益]/.test(next)) break;
       }
     }
-
-    if (!sameLineNumbers.length && lookAheadLines > 0) {
-      for (let step = 1; step <= lookAheadLines && i + step < lines.length; step += 1) {
-        const nextLine = lines[i + step];
-        if (includesAny(nextLine, excludeKeywords)) {
-          continue;
-        }
-        if (!isMostlyAmountLine(nextLine)) {
-          continue;
-        }
-        const nextLineNumbers = nextLine.match(NUMBER_RE) ?? [];
-        const nextNumber = nextLineNumbers[0];
-        if (nextNumber) {
-          const value = parseMoney(nextNumber);
-          if (value !== null) {
-            candidates.push({ amount: value, matchedLabel });
-            break;
-          }
-        }
-      }
-    }
-  }
-
-  const filtered = options?.allowNegative ? candidates : candidates.filter((c) => c.amount >= 0);
-  if (!filtered.length) {
-    return null;
-  }
-  return filtered.sort((a, b) => b.amount - a.amount)[0];
+    if (amount && amount.value >= 0) candidates.push({ ...amount, matchedLabel, rank });
+  });
+  const best = candidates.sort((a,b) => a.rank - b.rank)[0];
+  if (!best) return null;
+  if (candidates.some(c => c.value !== best.value))
+    scan.warnings.push(`“${best.matchedLabel}”匹配到多个金额，请核对。`);
+  if (best.corrected) scan.warnings.push(`“${best.matchedLabel}”含疑似字母 O，已按 0 识别，请核对。`);
+  return { amount: best.value, matchedLabel: best.matchedLabel };
 }
 
 function parseByLineRules(
-  raw: string,
+  raw: Scan,
   source: Exclude<ScreenType, "custom">,
   rules: Array<{
     name: string;
     label: string | string[];
     assetClass: ParsedAsset["assetClass"];
     excludeKeywords?: string[];
-    allowNegative?: boolean;
-    sameLineOnly?: boolean;
     lookAheadLines?: number;
   }>
 ): ParsedAsset[] {
-  const lines = toLines(raw);
   return rules
     .map((rule) => {
-      const picked = pickAmountByLabelWithMeta(lines, rule.label, {
-        excludeKeywords: rule.excludeKeywords,
-        allowNegative: rule.allowNegative,
-        sameLineOnly: rule.sameLineOnly ?? true,
-        lookAheadLines: rule.lookAheadLines
-      });
+      const picked = pickAmountByLabelWithMeta(raw, rule.label, rule);
       if (!picked) {
         return null;
       }
@@ -158,20 +110,6 @@ function parseByLineRules(
 
 function compactForMatch(text: string): string {
   return text.replace(/\s+/g, "");
-}
-
-/** 在已去空白的字符串中，取 anchor 之后出现的第一个金额数字（可与关键词紧挨或间隔若干非数字字符） */
-function firstNumberAfterAnchorInCompact(compactLine: string, anchorCompact: string): number | null {
-  const idx = compactLine.indexOf(anchorCompact);
-  if (idx < 0) {
-    return null;
-  }
-  const tail = compactLine.slice(idx + anchorCompact.length);
-  const m = tail.match(/-?\d[\d,]*(?:\.\d{1,2})?/);
-  if (!m) {
-    return null;
-  }
-  return parseMoney(m[0]);
 }
 
 function ruleScreenScopeAllows(
@@ -208,6 +146,7 @@ function ruleScreenScopeAllows(
 }
 
 function parseCustomRules(
+  scan: Scan,
   raw: string,
   rules: OcrCustomRule[],
   detectedScreen: ParseResult["screenType"],
@@ -218,8 +157,6 @@ function parseCustomRules(
   }
   const compactOcr = compactForMatch(raw);
   const customModuleById = new Map(customRecognitionModules.map((m) => [m.id, m]));
-  const lines = toLines(raw);
-  const linesToScan = lines.length > 0 ? lines : [raw];
   const assets: ParsedAsset[] = [];
 
   for (const rule of rules) {
@@ -231,48 +168,9 @@ function parseCustomRules(
       continue;
     }
 
-    const candidateAmounts: number[] = [];
-
-    for (let i = 0; i < linesToScan.length; i += 1) {
-      const line = linesToScan[i];
-      const lc = compactForMatch(line);
-      if (!lc.includes(anchor)) {
-        continue;
-      }
-
-      const inline = firstNumberAfterAnchorInCompact(lc, anchor);
-      if (inline !== null && Number.isFinite(inline) && inline >= 0) {
-        candidateAmounts.push(inline);
-        continue;
-      }
-
-      if (i + 1 < linesToScan.length) {
-        const nextLine = linesToScan[i + 1];
-        if (isMostlyAmountLine(nextLine)) {
-          const nums = nextLine.match(NUMBER_RE) ?? [];
-          const first = nums[0];
-          if (first) {
-            const v = parseMoney(first);
-            if (v !== null && v >= 0) {
-              candidateAmounts.push(v);
-            }
-          }
-        }
-      }
-    }
-
-    if (!candidateAmounts.length) {
-      const fallback = firstNumberAfterAnchorInCompact(compactOcr, anchor);
-      if (fallback !== null && Number.isFinite(fallback) && fallback >= 0) {
-        candidateAmounts.push(fallback);
-      }
-    }
-
-    if (!candidateAmounts.length) {
-      continue;
-    }
-
-    const amount = Math.max(...candidateAmounts);
+    const picked = pickAmountByLabelWithMeta(scan, anchor, { custom: true });
+    if (!picked) continue;
+    const amount = picked.amount;
     const label = rule.recognizedContent.trim() || rule.sourceSnippet.trim();
     const built = safeAsset({
       name: label,
@@ -307,7 +205,6 @@ const templates: Template[] = [
           label: ["黄金", "黃金", "黃全", "贵金属"],
           assetClass: "stock",
           excludeKeywords: ["收益"],
-          sameLineOnly: false,
           lookAheadLines: 2
         }
       ])
@@ -458,61 +355,29 @@ function resolveScreenByKeywordCompetition(
   };
 }
 
-function parseReportedTotal(lines: string[]): number | undefined {
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (!line.includes("总资产")) {
-      continue;
-    }
-
-    const sameLineNumbers = line.match(NUMBER_RE) ?? [];
-    for (const rawNum of sameLineNumbers) {
-      const value = parseMoney(rawNum);
-      if (value !== null && value > 0) {
-        return value;
-      }
-    }
-
-    if (i > 0) {
-      const prevLineNumbers = lines[i - 1].match(NUMBER_RE) ?? [];
-      for (const rawNum of prevLineNumbers) {
-        const value = parseMoney(rawNum);
-        if (value !== null && value > 0) {
-          return value;
-        }
-      }
-    }
-
-    if (i + 1 < lines.length) {
-      const nextLineNumbers = lines[i + 1].match(NUMBER_RE) ?? [];
-      for (const rawNum of nextLineNumbers) {
-        const value = parseMoney(rawNum);
-        if (value !== null && value > 0) {
-          return value;
-        }
-      }
-    }
-  }
-  return undefined;
-}
-
 export function parseOcrText(
   raw: string,
   customRules: OcrCustomRule[] = [],
-  customRecognitionModules: CustomRecognitionModule[] = []
+  customRecognitionModules: CustomRecognitionModule[] = [],
+  geometry: OcrLine[] = []
 ): ParseResult {
   const compactText = raw.replace(/\s+/g, "");
-  const lines = toLines(raw);
+  const positioned = geometry.length > 0 && geometry.every(l => l.frame && l.frame.width > 0 && l.frame.height > 0);
+  const warnings: string[] = [];
+  if (geometry.some(l => l.confidence != null && l.confidence < 0.85 && /[0-9０-９]/.test(l.text))) {
+    warnings.push("部分数字识别把握较低，请对照截图核对金额。");
+  }
+  const scan = { lines: positioned ? pairLines(geometry) : toLines(raw), positioned, warnings };
+  const reportedTotal = pickAmountByLabelWithMeta(scan, "总资产")?.amount;
   const { screenType, customModuleDisplayLabels, customModuleIds } = resolveScreenByKeywordCompetition(
     compactText,
     customRecognitionModules
   );
-  const customAssets = parseCustomRules(raw, customRules, screenType, customRecognitionModules);
+  const customAssets = parseCustomRules(scan, raw, customRules, screenType, customRecognitionModules);
   const screenDisplayLabelFromModules =
     customModuleDisplayLabels.length > 0 ? customModuleDisplayLabels.join("、") : undefined;
 
   if (screenType === "unknown") {
-    const warnings: string[] = [];
     if (!customAssets.length) {
       warnings.push("暂未识别到支持的页面，请检查截图是否包含页面标题与金额。");
     }
@@ -521,16 +386,15 @@ export function parseOcrText(
       ...(screenDisplayLabelFromModules ? { screenDisplayLabel: screenDisplayLabelFromModules } : {}),
       ...(customModuleIds.length ? { customModuleIds } : {}),
       assets: customAssets,
-      reportedTotal: parseReportedTotal(lines),
+      reportedTotal,
       warnings
     };
   }
 
   const template = templates.find((item) => item.type === screenType);
-  const templateAssets = template ? template.parse(raw) : [];
+  const templateAssets = template ? template.parse(scan) : [];
   const assets = [...templateAssets, ...customAssets];
 
-  const warnings: string[] = [];
   if (!templateAssets.length && !customAssets.length) {
     warnings.push("识别到了页面类型，但未提取到金额。建议调整截图范围或在设置中添加自定义规则。");
   }
@@ -538,7 +402,7 @@ export function parseOcrText(
   return {
     screenType,
     ...(customModuleIds.length ? { customModuleIds } : {}),
-    reportedTotal: parseReportedTotal(lines),
+    reportedTotal,
     assets,
     warnings
   };

@@ -1,0 +1,8 @@
+
+com.wanga.netwise.BillOcrTest:.
+
+Time: 7.28
+
+OK (1 test)
+
+

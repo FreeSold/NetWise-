@@ -1,160 +1,60 @@
 import * as FileSystem from "expo-file-system";
 import { decryptJson, encryptJson, getEncryptionKey } from "../security/appSecurity";
+import { getDocumentFileUri } from "./atomicDocumentFileWrite";
+import { BILL_PLATFORM_LABEL, BILL_TRADE_TYPE_LABEL, type BillEntry, validDay } from "../components/bill/model";
 
-export type BillPlatform = "alipay" | "wechat" | "cmb" | "meituan" | "other";
+const filename = "bill_store.enc.json";
 
-export const BILL_PLATFORM_LABEL: Record<BillPlatform, string> = {
-  alipay: "支付宝",
-  wechat: "微信",
-  cmb: "招商银行",
-  meituan: "美团",
-  other: "其他"
-};
-
-export type BillTradeType =
-  | "catering"       // 餐饮
-  | "shopping"        // 购物
-  | "transfer"        // 红包/转账
-  | "service"         // 服务
-  | "other"           // 其他
-  | "utility"         // 生活缴费
-  | "refund"          // 退款
-  | "salary";         // 工资
-
-export const BILL_TRADE_TYPE_LABEL: Record<BillTradeType, string> = {
-  catering: "餐饮",
-  shopping: "购物",
-  transfer: "红包/转账",
-  service: "服务",
-  other: "其他",
-  utility: "生活缴费",
-  refund: "退款",
-  salary: "工资"
-};
-
-export type BillType = "income" | "expense";
-
-export type BillEntry = {
-  id: string;
-  date: string;
-  type: BillType;
-  amount: number;
-  platform: BillPlatform;
-  tradeType: BillTradeType;
-  description: string;
-  transactionId?: string;
-  imageUri?: string;
-};
-
-export type BillSummary = {
-  totalIncome: number;
-  totalExpense: number;
-  balance: number;
-};
-
-const BILL_STORE_FILE = `${FileSystem.documentDirectory}bill_store.enc.json`;
-
-function generateTransactionId(): string {
-  const chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  let result = "";
-  for (let i = 0; i < 16; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return result;
-}
-
-function getMockBillEntries(): BillEntry[] {
-  const today = new Date();
-  const entries: BillEntry[] = [];
-  const platforms: BillPlatform[] = ["alipay", "wechat", "cmb", "meituan", "other"];
-
-  for (let i = 0; i < 30; i++) {
-    const date = new Date(today);
-    date.setDate(date.getDate() - i);
-    const dateStr = date.toISOString().split("T")[0];
-
-    const incomeCount = Math.floor(Math.random() * 3);
-    for (let j = 0; j < incomeCount; j++) {
-      const tradeTypes: BillTradeType[] = ["salary", "refund", "transfer"];
-      entries.push({
-        id: `income-${dateStr}-${j}`,
-        date: dateStr,
-        type: "income",
-        amount: Math.round(Math.random() * 5000 + 100) / 100,
-        platform: platforms[Math.floor(Math.random() * platforms.length)],
-        tradeType: tradeTypes[Math.floor(Math.random() * tradeTypes.length)],
-        description: BILL_TRADE_TYPE_LABEL[tradeTypes[Math.floor(Math.random() * tradeTypes.length)] as BillTradeType],
-        transactionId: generateTransactionId()
-      });
-    }
-
-    const expenseCount = Math.floor(Math.random() * 5);
-    for (let j = 0; j < expenseCount; j++) {
-      const tradeTypes: BillTradeType[] = ["catering", "shopping", "transfer", "service", "other", "utility"];
-      const tradeType = tradeTypes[Math.floor(Math.random() * tradeTypes.length)];
-      entries.push({
-        id: `expense-${dateStr}-${j}`,
-        date: dateStr,
-        type: "expense",
-        amount: Math.round(Math.random() * 500 + 10) / 100,
-        platform: platforms[Math.floor(Math.random() * platforms.length)],
-        tradeType,
-        description: BILL_TRADE_TYPE_LABEL[tradeType],
-        transactionId: generateTransactionId()
-      });
-    }
-  }
-
-  return entries.sort((a, b) => b.date.localeCompare(a.date));
-}
-
-async function readStore(): Promise<BillEntry[]> {
-  try {
-    const content = await FileSystem.readAsStringAsync(BILL_STORE_FILE);
-    const key = await getEncryptionKey();
-    return decryptJson<BillEntry[]>(content, key) ?? getMockBillEntries();
-  } catch {
-    return getMockBillEntries();
+function validate(rows: BillEntry[]) {
+  if (!Array.isArray(rows) || !rows.every(e =>
+    e && typeof e.id === "string" && e.id && validDay(e.date) &&
+    (e.type === "expense" || e.type === "income") && Number.isFinite(e.amount) && e.amount > 0 &&
+    Object.prototype.hasOwnProperty.call(BILL_PLATFORM_LABEL,e.platform) &&
+    Object.prototype.hasOwnProperty.call(BILL_TRADE_TYPE_LABEL,e.tradeType) &&
+    typeof e.description === "string" && [e.time,e.transactionId,e.importKey].every(v => v == null || typeof v === "string")
+  ) || new Set(rows.map(e => e.id)).size !== rows.length) {
+    throw new Error("账单数据格式异常，已停止写入");
   }
 }
 
-async function writeStore(entries: BillEntry[]): Promise<void> {
-  const key = await getEncryptionKey();
-  const content = encryptJson(entries, key);
-  await FileSystem.writeAsStringAsync(BILL_STORE_FILE, content);
+// A failed read never becomes an empty writable ledger.
+async function readBills(): Promise<BillEntry[]> {
+  const uri = getDocumentFileUri(filename);
+  if (!(await FileSystem.getInfoAsync(uri)).exists) return [];
+  const rows = decryptJson<BillEntry[]>(await FileSystem.readAsStringAsync(uri), await getEncryptionKey());
+  validate(rows);
+  return rows;
 }
 
-export async function queryBillEntries(): Promise<BillEntry[]> {
-  return readStore();
+export type Change = { add: BillEntry[] } | { update: BillEntry } | { remove: string };
+
+let pending = Promise.resolve();
+export async function queryBillEntries() {
+  await pending;
+  return readBills();
 }
 
-export async function queryBillSummary(): Promise<BillSummary> {
-  const entries = await readStore();
-  
-  let totalIncome = 0;
-  let totalExpense = 0;
-  
-  for (const entry of entries) {
-    if (entry.type === "income") {
-      totalIncome += entry.amount;
+export function saveBillChange(change: Change) {
+  const work = pending.then(async () => {
+    const rows = await readBills();
+    if ("add" in change) {
+      rows.unshift(...change.add);
     } else {
-      totalExpense += entry.amount;
+      const id = "remove" in change ? change.remove : change.update.id;
+      const index = rows.findIndex(e => e.id === id);
+      if (index < 0) throw new Error("账单已不存在，请重新打开账单页");
+      if ("remove" in change) rows.splice(index,1);
+      else rows[index] = change.update;
     }
-  }
-  
-  return {
-    totalIncome: Math.round(totalIncome * 100) / 100,
-    totalExpense: Math.round(totalExpense * 100) / 100,
-    balance: Math.round((totalIncome - totalExpense) * 100) / 100
-  };
-}
-
-export async function addBillEntry(entry: Omit<BillEntry, "id">): Promise<void> {
-  const entries = await readStore();
-  const newEntry: BillEntry = {
-    ...entry,
-    id: `bill-${Date.now()}`
-  };
-  entries.unshift(newEntry);
-  await writeStore(entries);
+    validate(rows);
+    const uri = getDocumentFileUri(filename);
+    const tmp = uri + ".tmp";
+    const content = encryptJson(rows, await getEncryptionKey());
+    await FileSystem.writeAsStringAsync(tmp, content);
+    // Never delete the existing ledger as a fallback if replacement fails.
+    await FileSystem.moveAsync({ from: tmp, to: uri });
+    return rows;
+  });
+  pending = work.then(() => undefined, () => undefined);
+  return work;
 }

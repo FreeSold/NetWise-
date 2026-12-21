@@ -1,3 +1,4 @@
+import type { Engine } from "../ocr/ocrSpace";
 import type { ParsedAsset, ParseResult } from "../domain/types";
 import { buildRuleSummary } from "../parsers/shared";
 import { resolveSnapshotBucketIdFromParseResult, type SnapshotAssetBucket } from "../storage/assetHistoryDb";
@@ -9,11 +10,16 @@ export type EditableAssetItem = ParsedAsset & {
   amountError: string | null;
 };
 
-export type ImportedImageMeta = {
-  uri: string;
-  hash: string;
+export type RecognitionResult = {
+  engine: Engine;
   parseResult: ParseResult;
   rawOcrText: string;
+};
+
+export type ImportedImageMeta = RecognitionResult & {
+  uri: string;
+  hash: string;
+  comparison?: RecognitionResult;
 };
 
 export function validateEditableImportName(name: string): string | null {

@@ -1,3 +1,4 @@
+import { useEngine, EnginePicker } from "./src/ocr/EnginePicker";
 import { palettes, Theme, useAppearance } from "./src/app/theme";
 import Svg, { Defs, LinearGradient, Stop, Rect, Circle } from "react-native-svg";
 ﻿import { StatusBar as ExpoStatusBar } from "expo-status-bar";
@@ -32,6 +33,7 @@ import {
   validateEditableImportAmount,
   validateEditableImportName,
   type EditableAssetItem,
+  type RecognitionResult,
   type ImportedImageMeta
 } from "./src/app/importSnapshot";
 import {
@@ -45,7 +47,7 @@ import {
 } from "./src/domain/types";
 import { TrendLineChart } from "./src/components/TrendLineChart";
 import { BREAKDOWN_CLASS_LABEL, BREAKDOWN_LINE_COLORS } from "./src/components/trendLineChart/constants";
-import { recognizeTextFromImage } from "./src/ocr/ocrSpace";
+import { engineNames, paddleAvailable, recognizeDocument, recognizeTextFromImage, type Engine } from "./src/ocr/ocrSpace";
 import { buildRuleSummary, formatDisplayAmount } from "./src/parsers/shared";
 import { parseOcrText } from "./src/parsers/templates";
 import {
@@ -78,10 +80,7 @@ import {
   type TrendPoint,
   type TrendSeriesBreakdown
 } from "./src/storage/assetHistoryDb";
-import { queryBillSummary, queryBillEntries } from "./src/storage/billHistoryDb";
-import type { BillSummary, BillEntry } from "./src/storage/billHistoryDb";
-import { BillPage, BillListCard, BillToolbar, BillDetailModal, BillFilterModal, defaultBillFilter } from "./src/components/bill";
-import type { BillFilter } from "./src/components/bill";
+import { BillPage } from "./src/components/bill";
 import { loadCustomRecognitionModules, saveCustomRecognitionModules } from "./src/storage/customRecognitionModulesStore";
 import { loadOcrCustomRules, normalizeOcrRuleScreenScope, saveOcrCustomRules } from "./src/storage/ocrCustomRulesStore";
 import { splitRecognitionKeywords } from "./src/utils/splitRecognitionKeywords";
@@ -92,6 +91,7 @@ export default function App() {
   const [mainView, setMainView] = useState<"asset" | "bill">("asset");
   const [selectedImageUris, setSelectedImageUris] = useState<string[]>([]);
   const [importedImageMetas, setImportedImageMetas] = useState<ImportedImageMeta[]>([]);
+  const engineSetting = useEngine();
   const [ocrLoading, setOcrLoading] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
   const [ocrError, setOcrError] = useState<string | null>(null);
@@ -123,22 +123,6 @@ export default function App() {
     total: 0,
     byClass: { cash: 0, fund: 0, insurance: 0, stock: 0, wealth_management: 0 }
   });
-  const [billSummary, setBillSummary] = useState<BillSummary>({ totalIncome: 0, totalExpense: 0, balance: 0 });
-  const [billEntries, setBillEntries] = useState<BillEntry[]>([]);
-  const [selectedBillEntry, setSelectedBillEntry] = useState<BillEntry | null>(null);
-  const [billDetailVisible, setBillDetailVisible] = useState(false);
-  const [billFilter, setBillFilter] = useState<BillFilter>(defaultBillFilter);
-  const [billFilterVisible, setBillFilterVisible] = useState(false);
-  const [settingsForBill, setSettingsForBill] = useState(false);
-  const [billDatePeriod, setBillDatePeriod] = useState<"year" | "month" | "day" | null>(null);
-  const applyDatePeriod = (period: "year" | "month" | "day") => {
-    const today = new Date();
-    const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-    const start = period === "year" ? fmt(new Date(today.getFullYear()-1, today.getMonth(), today.getDate())) : period === "month" ? fmt(new Date(today.getTime() - 30*86400000)) : fmt(today);
-    const end = fmt(today);
-    if (billDatePeriod === period) { setBillDatePeriod(null); setBillFilter((prev) => ({ ...prev, dateRange: { start: "", end: "" } })); }
-    else { setBillDatePeriod(period); setBillFilter((prev) => ({ ...prev, dateRange: { start, end } })); }
-  };
   /** 每个折线卡片独立隐藏的资产类（key: trend-main / platform-xxx / cm-id），点击图例切换 */
   const [hiddenClassesByModule, setHiddenClassesByModule] = useState<Record<string, Set<AssetClass>>>({});
   const toggleHiddenClass = (moduleKey: string, ac: AssetClass) => {
@@ -493,17 +477,6 @@ export default function App() {
     }
     void setupDb();
   }, []);
-
-  useEffect(() => {
-    async function loadBillData() {
-      const [summary, entries] = await Promise.all([queryBillSummary(), queryBillEntries()]);
-      setBillSummary(summary);
-      setBillEntries(entries);
-    }
-    if (dbReady) {
-      void loadBillData();
-    }
-  }, [dbReady]);
 
   useEffect(() => {
     async function loadTrend() {
@@ -1065,7 +1038,7 @@ export default function App() {
     setWizardError(null);
     setWizardOcrExpanded(false);
     try {
-      const text = await recognizeTextFromImage(wizardUri);
+      const text = await recognizeTextFromImage(wizardUri, engineSetting.engine);
       setWizardOcrText(text);
       setWizardKeywordsText(text);
     } catch (error) {
@@ -1179,6 +1152,71 @@ export default function App() {
     return rawMessage;
   }
 
+  async function readScreenshot(uri: string, engine: Engine): Promise<RecognitionResult> {
+    const { text, lines } = await recognizeDocument(uri, engine);
+    const parseResult = parseOcrText(text, ocrCustomRules, customRecognitionModules, lines);
+    return { rawOcrText: text, engine, parseResult };
+  }
+
+  function applyRecognition(meta: ImportedImageMeta) {
+    const { uri, hash, parseResult } = meta;
+    const nextAssetItems = parseResult.assets.map((asset, index) => ({
+      ...asset, imageUri: uri, localId: `${hash}-${index}-${Date.now()}`,
+      amountInput: asset.amount.toFixed(2), amountError: null
+    }));
+    setImportedImageMetas(prev => prev.some(item => item.uri === uri)
+      ? prev.map(item => item.uri === uri ? meta : item) : [...prev, meta]);
+    setParsed(parseResult);
+    setEditableAssets(prev => [...prev.filter(asset => asset.imageUri !== uri), ...nextAssetItems]);
+  }
+
+  async function compareScreenshot(meta: ImportedImageMeta) {
+    if (ocrLoading) return;
+    setOcrLoading(true);
+    setOcrError(null);
+    try {
+      const comparison = await readScreenshot(meta.uri, meta.engine === "mlkit" ? "paddle" : "mlkit");
+      setImportedImageMetas(prev => prev.map(item => item === meta ? { ...item, comparison } : item));
+    } catch (error) {
+      Alert.alert("对比失败", formatOcrError(error));
+    } finally {
+      setOcrLoading(false);
+    }
+  }
+
+  function renderComparison(meta: ImportedImageMeta) {
+    const { comparison, engine, rawOcrText, parseResult, uri, hash } = meta;
+    const other = engineNames[engine === "mlkit" ? "paddle" : "mlkit"];
+    return (
+      <View style={{ backgroundColor: theme.soft, borderRadius: 12, padding: 12, gap: 8 }}>
+        <Text style={{ color: theme.ink }}>当前使用 {engineNames[engine]}</Text>
+        {comparison && [meta, comparison].map(result => (
+          <View key={result.engine} style={{ gap: 4 }}>
+            <Text style={{ fontWeight: "700", color: theme.ink }}>{engineNames[result.engine]} · 原始结果</Text>
+            <Text selectable style={{ color: theme.ink }}>
+              {result.parseResult.assets.map(a => a.name + "  " + formatDisplayAmount(a.amount)).join("\n") || "未提取到金额"}
+            </Text>
+            {result.parseResult.warnings.map((warning,i) => <Text key={i} style={styles.warn}>{warning}</Text>)}
+            {expandedOcrUris.includes(uri) && <Text selectable style={{ color: theme.muted }}>{result.rawOcrText}</Text>}
+          </View>
+        ))}
+        <Pressable disabled={ocrLoading} style={{ paddingVertical: 8 }} onPress={() => {
+          if (!comparison) return void compareScreenshot(meta);
+          Alert.alert("使用 " + other + " 的结果？", "将替换这张截图的条目，包括手动修改。其他截图不受影响。", [
+            { text: "取消", style: "cancel" },
+            { text: "替换", onPress: () => applyRecognition({
+              uri, hash, ...comparison, comparison: { engine, rawOcrText, parseResult }
+            }) }
+          ]);
+        }}>
+          <Text style={{ color: theme.accent, fontWeight: "600" }}>
+            {ocrLoading ? "识别中…" : comparison ? "使用 " + other + " 的结果" : "用 " + other + " 对比识别"}
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   async function runOcrForAsset(imageUri: string) {
     setSelectedImageUris((prev) => (prev.includes(imageUri) ? prev : [...prev, imageUri].slice(0, 6)));
     setOcrLoading(true);
@@ -1186,27 +1224,8 @@ export default function App() {
     setSaveNotice(null);
     try {
       const imageHash = await computeImageHash(imageUri);
-      const text = await recognizeTextFromImage(imageUri);
-      if (typeof __DEV__ !== "undefined" && __DEV__) {
-        console.log("[OCR_FULL_TEXT_BEGIN]\n" + text + "\n[OCR_FULL_TEXT_END]");
-      }
-      const parsedResult = parseOcrText(text, ocrCustomRules, customRecognitionModules);
-      const nextAssetItems = parsedResult.assets.map((asset, index) => ({
-        ...asset,
-        imageUri,
-        localId: `${imageHash}-${index}-${Date.now()}`,
-        amountInput: asset.amount.toFixed(2),
-        amountError: null
-      }));
-      setImportedImageMetas((prev) => {
-        const nextMetas = prev.some((item) => item.uri === imageUri)
-          ? prev.map((item) => (item.uri === imageUri ? { uri: imageUri, hash: imageHash, parseResult: parsedResult, rawOcrText: text } : item))
-          : [...prev, { uri: imageUri, hash: imageHash, parseResult: parsedResult, rawOcrText: text }];
-        syncParsedFromMetas(nextMetas);
-        return nextMetas;
-      });
-      setParsed(parsedResult);
-      setEditableAssets((prev) => [...prev.filter((asset) => asset.imageUri !== imageUri), ...nextAssetItems]);
+      const result = await readScreenshot(imageUri, engineSetting.engine);
+      applyRecognition({ ...result, uri: imageUri, hash: imageHash });
     } catch (error) {
       console.error("OCR_IMPORT_FAILED", error);
       setOcrError(formatOcrError(error));
@@ -1266,7 +1285,16 @@ export default function App() {
     }
   }
 
-  async function handleRetryRecognition() {
+  function handleRetryRecognition() {
+    if (ocrLoading) return;
+    if (!editableAssets.length) return void retryAll();
+    Alert.alert("重新识别全部截图？", "将使用 " + engineNames[engineSetting.engine] + " 重新识别，替换所有未保存的手动修改。", [
+      { text: "取消", style: "cancel" },
+      { text: "重新识别", onPress: () => void retryAll() }
+    ]);
+  }
+
+  async function retryAll() {
     if (!selectedImageUris.length || ocrLoading) {
       return;
     }
@@ -1502,6 +1530,27 @@ export default function App() {
     await setBiometricUnlockEnabled(nextValue);
     setBiometricEnabled(nextValue);
   }
+
+  const tabs = (
+    <View style={styles.viewTabRow}>
+      <Pressable
+        style={[styles.viewTabButton, mainView === "asset" ? { backgroundColor: assetSkin.heroCardBg } : null]}
+        onPress={() => setMainView("asset")}
+      >
+        <Text style={[styles.viewTabButtonText, mainView === "asset" ? styles.viewTabButtonTextActive : { color: assetSkin.textSecondary }]}>
+          资产
+        </Text>
+      </Pressable>
+      <Pressable
+        style={[styles.viewTabButton, mainView === "bill" ? { backgroundColor: assetSkin.heroCardBg } : null]}
+        onPress={() => setMainView("bill")}
+      >
+        <Text style={[styles.viewTabButtonText, mainView === "bill" ? styles.viewTabButtonTextActive : { color: assetSkin.textSecondary }]}>
+          账单
+        </Text>
+      </Pressable>
+    </View>
+  );
 
   if (!securityReady || !appUnlocked) {
     return (
@@ -1946,59 +1995,10 @@ export default function App() {
         </SafeAreaView>
       </Modal>
 
-      <ScrollView nestedScrollEnabled contentContainerStyle={[styles.content, { paddingTop: 16 + androidTopInset }]}>
-        {/* 资产/账单切换按钮 + 账单汇总（内嵌） */}
+      <ScrollView style={mainView === "bill" ? { display: "none" } : undefined} nestedScrollEnabled contentContainerStyle={[styles.content, { paddingTop: 16 + androidTopInset }]}>
+        {/* 资产页签和总额 */}
         <View style={[styles.viewTabContainer, { backgroundColor: assetDarkMode ? assetSkin.cardBgOpaque : cardBackgroundColor }]}>
-          <View style={styles.viewTabRow}>
-            <Pressable
-              style={[styles.viewTabButton, mainView === "asset" ? { backgroundColor: assetSkin.heroCardBg } : null]}
-              onPress={() => setMainView("asset")}
-            >
-              <Text style={[styles.viewTabButtonText, mainView === "asset" ? styles.viewTabButtonTextActive : { color: assetSkin.textSecondary }]}>
-                资产
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[styles.viewTabButton, mainView === "bill" ? { backgroundColor: assetSkin.heroCardBg } : null]}
-              onPress={() => setMainView("bill")}
-            >
-              <Text style={[styles.viewTabButtonText, mainView === "bill" ? styles.viewTabButtonTextActive : { color: assetSkin.textSecondary }]}>
-                账单
-              </Text>
-            </Pressable>
-          </View>
-          {mainView === "bill" ? (
-            <View style={styles.billTabSummary}>
-              <View style={styles.billTabSummaryRow}>
-                <Text style={[styles.billTabSummaryHint, assetDarkMode && { color: assetSkin.hintTextColor }]}>账单汇总</Text>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  {(["year","month","day"] as const).map((p) => {
-                    const active = billDatePeriod === p;
-                    const dp: Record<string,string> = { year: "年", month: "月", day: "日" };
-                    return (
-                      <Pressable key={p} onPress={() => applyDatePeriod(p)}>
-                        <Text style={{ fontSize: 13, fontWeight: active ? "700" : "400", color: active ? theme.accent : assetSkin.hintTextColor }}>{dp[p]}</Text>
-                      </Pressable>
-                    );
-                  })}
-                  <Pressable style={[styles.settingsGearButton, modulePressOpacityStyle(), { backgroundColor: assetSkin.btnBg }]} onPress={() => { setSettingsForBill(true); setSettingsVisible(true); }}>
-                    <Text style={styles.settingsGearText}>⚙</Text>
-                  </Pressable>
-                </View>
-              </View>
-              <Text style={[styles.billTabSummaryTotal, { color: theme.ink }]}>{billSummary.balance.toFixed(2)}</Text>
-              <View style={styles.billTabStatRow}>
-                <View style={styles.billTabStatItem}>
-                  <Text style={[styles.billTabStatLabel, assetDarkMode && { color: assetSkin.hintTextColor }]}>收入</Text>
-                  <Text style={[styles.billTabStatValue, { color: "#34d399" }]}>+{billSummary.totalIncome.toFixed(2)}</Text>
-                </View>
-                <View style={styles.billTabStatItem}>
-                  <Text style={[styles.billTabStatLabel, assetDarkMode && { color: assetSkin.hintTextColor }]}>支出</Text>
-                  <Text style={[styles.billTabStatValue, { color: "#f87171" }]}>-{billSummary.totalExpense.toFixed(2)}</Text>
-                </View>
-              </View>
-            </View>
-          ) : (
+          {tabs}
             <View style={[styles.billTabSummary, { paddingVertical: 18, borderRadius: 18, overflow: "hidden" }, blue && { backgroundColor: theme.button }]}>
               {blue && (
                 <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }}>
@@ -2017,7 +2017,7 @@ export default function App() {
                   <Pressable style={[styles.manageButton, modulePressOpacityStyle(), { backgroundColor: assetSkin.btnBg }]} onPress={() => setManageVisible(true)}>
                     <Text style={styles.manageButtonText}>{labels.importButton}</Text>
                   </Pressable>
-                  <Pressable style={[styles.settingsGearButton, modulePressOpacityStyle(), { backgroundColor: assetSkin.btnBg }]} onPress={() => { setSettingsForBill(false); setSettingsVisible(true); }}>
+                  <Pressable style={[styles.settingsGearButton, modulePressOpacityStyle(), { backgroundColor: assetSkin.btnBg }]} onPress={() => { setSettingsVisible(true); }}>
                     <Text style={styles.settingsGearText}>⚙</Text>
                   </Pressable>
                 </View>
@@ -2027,7 +2027,6 @@ export default function App() {
               }]}>{formatDisplayAmount(dailySummary.total)}</Text>
               {dbInitError ? <Text style={styles.heroError}>{fmt.heroDbErrorLine(dbInitError)}</Text> : null}
             </View>
-          )}
         </View>
 
         <View style={{ position: "relative" }}>
@@ -2196,37 +2195,13 @@ export default function App() {
             ))}
           </View>
 
-          {/* 账单视图（始终渲染，通过 viewHidden 切换可见性） */}
-          <View style={mainView === "bill" ? undefined : styles.viewHidden}>
-            <BillFilterModal
-              visible={billFilterVisible}
-              filter={billFilter}
-              onClose={() => setBillFilterVisible(false)}
-              onApply={(newFilter) => { setBillFilter(newFilter); setBillFilterVisible(false); }}
-            />
-            <BillListCard
-              entries={billEntries}
-              onEntryPress={(entry) => {
-                setSelectedBillEntry(entry);
-                setBillDetailVisible(true);
-              }}
-            />
-            <BillDetailModal
-              entry={selectedBillEntry}
-              visible={billDetailVisible}
-              onClose={() => setBillDetailVisible(false)}
-            />
-          </View>
         </View>
       </ScrollView>
 
-      {mainView === "bill" ? (
-        <BillToolbar
-          onFilterPress={() => {}}
-          onAddPress={() => {}}
-          onSubmitPress={() => {}}
-        />
-      ) : null}
+      {mainView === "bill" && (
+        <BillPage top={androidTopInset} engine={engineSetting.engine}
+          tabs={<View style={[styles.viewTabContainer, { backgroundColor: theme.card, paddingBottom: 3 }]}>{tabs}</View>} />
+      )}
 
       {settingsVisible ? (
         <SafeAreaView style={[styles.pageOverlay, { paddingTop: 16 + androidTopInset }]}>
@@ -2243,6 +2218,7 @@ export default function App() {
             showsVerticalScrollIndicator={false}
           >
           {picker}
+          <EnginePicker {...engineSetting} />
           <View style={styles.settingsOpacityBarRow}>
             <Text style={styles.settingsOpacityInlineLabel}>{labels.opacityLabel}</Text>
             <View
@@ -2570,6 +2546,7 @@ export default function App() {
                   ) : null}
                 </View>
               </View>
+              {paddleAvailable && !ocrLoading && <EnginePicker {...engineSetting} />}
               <View style={styles.previewGrid}>
                 {selectedImageUris.map((uri, idx) => (
                   <Pressable
@@ -2625,6 +2602,7 @@ export default function App() {
                     {group.meta?.parseResult.screenDisplayLabel ??
                       SCREEN_TYPE_LABEL[group.meta?.parseResult.screenType ?? "unknown"]}
                   </Text>
+                  {paddleAvailable && group.meta && renderComparison(group.meta)}
                   <Pressable style={[styles.addRowButton, modulePressOpacityStyle(), { backgroundColor: assetSkin.btnBg }]} onPress={() => addManualAssetRow(group.uri)}>
                     <Text style={[styles.addRowButtonText, { color: "white", fontWeight: "700" }]}>{labels.addRowManual}</Text>
                   </Pressable>
@@ -2714,7 +2692,7 @@ export default function App() {
                           {expandedOcrUris.includes(group.uri) ? labels.wizardOcrToggleExpand : labels.wizardOcrToggleCollapse}
                         </Text>
                       </Pressable>
-                      {expandedOcrUris.includes(group.uri) ? (
+                      {expandedOcrUris.includes(group.uri) && !group.meta.comparison ? (
                         <>
                           <Text style={[styles.ocrSourceHint, assetDarkMode && { color: assetSkin.hintTextColor }]}>{labels.ocrSourceHint}</Text>
                           <ScrollView

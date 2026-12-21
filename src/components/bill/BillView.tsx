@@ -1,435 +1,130 @@
-import { useMemo } from "react";
-import { usePalette } from "../../app/theme";
-import { Image, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { useEffect, useRef, useState } from "react";
-import { billStyles } from "./billStyles";
-import {
-  type BillEntry,
-  type BillPlatform,
-  type BillTradeType,
-  BILL_PLATFORM_LABEL,
-  BILL_TRADE_TYPE_LABEL
-} from "../../storage/billHistoryDb";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Alert, FlatList, Pressable, Text, View } from "react-native";
+import * as Crypto from "expo-crypto";
+import type { Engine } from "../../ocr/ocrSpace";
+import { queryBillEntries, saveBillChange, type Change } from "../../storage/billHistoryDb";
+import { BILL_PLATFORM_LABEL, BILL_TRADE_TYPE_LABEL, emptyFilter, localDay, periods, range,
+  selectBills, toEntry, type BillEntry, type Draft, type Filter } from "./model";
+import { Button, Editor, Filters, useStyles } from "./BillForms";
+import { BatchImport } from "./BatchImport";
 
-// 筛选条件类型
-export type BillFilter = {
-  tradeTypes: BillTradeType[];
-  platforms: BillPlatform[];
-  dateRange: { start: string; end: string };
-  amountRange: { min: string; max: string };
-};
+type Panel = { kind: "filter" | "import" } | { kind: "editor"; draft: Draft; existing: boolean };
+type Props = { tabs: ReactNode; top: number; engine: Engine };
 
-export const defaultBillFilter: BillFilter = {
-  tradeTypes: [],
-  platforms: [],
-  dateRange: { start: "", end: "" },
-  amountRange: { min: "", max: "" }
-};
-
-export type BillViewProps = {
-  summary: {
-    totalIncome: number;
-    totalExpense: number;
-    balance: number;
-  };
-  filter: BillFilter;
-  onFilterChange: (filter: BillFilter) => void;
-};
-
-// 交易类型标签
-const ALL_TRADE_TYPES: BillTradeType[] = ["catering", "shopping", "transfer", "service", "other", "utility", "refund", "salary"];
-// 平台类型
-const ALL_PLATFORMS: BillPlatform[] = ["alipay", "wechat", "cmb", "meituan", "other"];
-
-// 筛选弹窗组件
-export type BillFilterModalProps = {
-  visible: boolean;
-  filter: BillFilter;
-  onClose: () => void;
-  onApply: (filter: BillFilter) => void;
-};
-
-export function BillFilterModal({ visible, filter, onClose, onApply }: BillFilterModalProps) {
-  const palette = usePalette();
-  const styles = useMemo(() => billStyles(palette), [palette]);
-  const [localFilter, setLocalFilter] = useState<BillFilter>(filter);
-
-  const toggleTradeType = (type: BillTradeType) => {
-    setLocalFilter(prev => ({
-      ...prev,
-      tradeTypes: prev.tradeTypes.includes(type)
-        ? prev.tradeTypes.filter(t => t !== type)
-        : [...prev.tradeTypes, type]
-    }));
-  };
-
-  const togglePlatform = (platform: BillPlatform) => {
-    setLocalFilter(prev => ({
-      ...prev,
-      platforms: prev.platforms.includes(platform)
-        ? prev.platforms.filter(p => p !== platform)
-        : [...prev.platforms, platform]
-    }));
-  };
-
-  const handleReset = () => {
-    const reset = defaultBillFilter;
-    setLocalFilter(reset);
-  };
-
-  const handleApply = () => {
-    onApply(localFilter);
-    onClose();
-  };
-
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.filterOverlay}>
-        <View style={styles.filterContent}>
-          <View style={styles.filterHeader}>
-            <Text style={styles.filterTitle}>筛选条件</Text>
-            <Pressable onPress={onClose} hitSlop={10}>
-              <Text style={styles.filterClose}>✕</Text>
-            </Pressable>
-          </View>
-          <ScrollView showsVerticalScrollIndicator={false}>
-            {/* 交易类型 */}
-            <View style={styles.filterSection}>
-              <Text style={styles.filterSectionTitle}>账单类型</Text>
-              <View style={styles.filterTags}>
-                {ALL_TRADE_TYPES.map(type => (
-                  <Pressable
-                    key={type}
-                    style={[styles.filterTag, localFilter.tradeTypes.includes(type) && styles.filterTagActive]}
-                    onPress={() => toggleTradeType(type)}
-                  >
-                    <Text style={[styles.filterTagText, localFilter.tradeTypes.includes(type) && styles.filterTagTextActive]}>
-                      {BILL_TRADE_TYPE_LABEL[type]}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-
-            {/* 时间区间 */}
-            <View style={styles.filterSection}>
-              <Text style={styles.filterSectionTitle}>时间区间</Text>
-              <View style={styles.filterRow}>
-                <TextInput
-                  style={styles.filterInput}
-                  placeholder="开始日期"
-                  placeholderTextColor="#64748b"
-                  value={localFilter.dateRange.start}
-                  onChangeText={text => setLocalFilter(prev => ({ ...prev, dateRange: { ...prev.dateRange, start: text } }))}
-                />
-                <Text style={styles.filterInputDivider}>至</Text>
-                <TextInput
-                  style={styles.filterInput}
-                  placeholder="结束日期"
-                  placeholderTextColor="#64748b"
-                  value={localFilter.dateRange.end}
-                  onChangeText={text => setLocalFilter(prev => ({ ...prev, dateRange: { ...prev.dateRange, end: text } }))}
-                />
-              </View>
-            </View>
-
-            {/* 金额区间 */}
-            <View style={styles.filterSection}>
-              <Text style={styles.filterSectionTitle}>金额区间</Text>
-              <View style={styles.filterRow}>
-                <TextInput
-                  style={styles.filterInput}
-                  placeholder="最小金额"
-                  placeholderTextColor="#64748b"
-                  keyboardType="numeric"
-                  value={localFilter.amountRange.min}
-                  onChangeText={text => setLocalFilter(prev => ({ ...prev, amountRange: { ...prev.amountRange, min: text } }))}
-                />
-                <Text style={styles.filterInputDivider}>至</Text>
-                <TextInput
-                  style={styles.filterInput}
-                  placeholder="最大金额"
-                  placeholderTextColor="#64748b"
-                  keyboardType="numeric"
-                  value={localFilter.amountRange.max}
-                  onChangeText={text => setLocalFilter(prev => ({ ...prev, amountRange: { ...prev.amountRange, max: text } }))}
-                />
-              </View>
-            </View>
-
-            {/* 平台 */}
-            <View style={styles.filterSection}>
-              <Text style={styles.filterSectionTitle}>支付平台</Text>
-              <View style={styles.filterTags}>
-                {ALL_PLATFORMS.map(platform => (
-                  <Pressable
-                    key={platform}
-                    style={[styles.filterTag, localFilter.platforms.includes(platform) && styles.filterTagActive]}
-                    onPress={() => togglePlatform(platform)}
-                  >
-                    <Text style={[styles.filterTagText, localFilter.platforms.includes(platform) && styles.filterTagTextActive]}>
-                      {BILL_PLATFORM_LABEL[platform]}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          </ScrollView>
-
-          {/* 按钮区域 */}
-          <View style={styles.filterActions}>
-            <Pressable style={styles.filterResetBtn} onPress={handleReset}>
-              <Text style={styles.filterResetText}>重置</Text>
-            </Pressable>
-            <Pressable style={styles.filterApplyBtn} onPress={handleApply}>
-              <Text style={styles.filterApplyText}>应用筛选</Text>
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
+function money(amount: number) {
+  return amount.toLocaleString("zh-CN",{minimumFractionDigits:2, maximumFractionDigits:2});
 }
 
-export function BillSummaryCard({ summary, filter, onFilterChange }: BillViewProps) {
-  const palette = usePalette();
-  const styles = useMemo(() => billStyles(palette), [palette]);
-  const [filterVisible, setFilterVisible] = useState(false);
+export function BillPage({tabs,top,engine}: Props) {
+  const s = useStyles();
+  const [entries,setEntries] = useState<BillEntry[]>([]);
+  const [filter,setFilter] = useState<Filter>(emptyFilter);
+  const [panel,setPanel] = useState<Panel>();
+  const [status,setStatus] = useState<"loading"|"ready"|"failed">("loading");
+  const [saving,setSaving] = useState(false);
+  const lock = useRef(false);
+  const list = useRef<FlatList<BillEntry>>(null);
+  const data = useMemo(()=>selectBills(entries,filter),[entries,filter]);
 
-  // 计算已选条件数量
-  const activeFilterCount = filter.tradeTypes.length + filter.platforms.length +
-    (filter.dateRange.start ? 1 : 0) + (filter.dateRange.end ? 1 : 0) +
-    (filter.amountRange.min ? 1 : 0) + (filter.amountRange.max ? 1 : 0);
+  useEffect(()=>{
+    if (status !== "loading") return;
+    let active = true;
+    queryBillEntries().then(rows=>{
+      if (active) { setEntries(rows); setStatus("ready"); }
+    }).catch(()=>{ if (active) setStatus("failed"); });
+    return ()=>{active=false;};
+  },[status]);
 
-  return (
-    <>
-      <View style={styles.heroCard}>
-        <View style={styles.heroTopRow}>
-          <Text style={styles.heroHint}>账单汇总</Text>
-          <Pressable style={styles.filterButton} onPress={() => setFilterVisible(true)}>
-            <Text style={styles.filterButtonText}>筛选</Text>
-            {activeFilterCount > 0 && <View style={styles.filterBadge}><Text style={styles.filterBadgeText}>{activeFilterCount}</Text></View>}
-          </Pressable>
-        </View>
-        <Text style={styles.heroTotal}>{summary.balance.toFixed(2)}</Text>
-        <View style={styles.quickStatsColumn}>
-          <View style={styles.quickStatRow}>
-            <View style={styles.quickStatItem}>
-              <Text style={styles.quickStatLabel}>收入</Text>
-              <Text style={[styles.quickStatValue, { color: "#34d399" }]}>+{summary.totalIncome.toFixed(2)}</Text>
-            </View>
-            <View style={styles.quickStatItem}>
-              <Text style={styles.quickStatLabel}>支出</Text>
-              <Text style={[styles.quickStatValue, { color: "#f87171" }]}>-{summary.totalExpense.toFixed(2)}</Text>
-            </View>
-          </View>
-        </View>
-      </View>
-      <BillFilterModal
-        visible={filterVisible}
-        filter={filter}
-        onClose={() => setFilterVisible(false)}
-        onApply={onFilterChange}
-      />
-    </>
-  );
-}
-
-export type BillListCardProps = {
-  entries: BillEntry[];
-  onEntryPress: (entry: BillEntry) => void;
-};
-
-export function BillListCard({ entries, onEntryPress }: BillListCardProps) {
-  const palette = usePalette();
-  const styles = useMemo(() => billStyles(palette), [palette]);
-  if (entries.length === 0) {
-    return (
-      <View style={styles.card}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>账单记录</Text>
-        </View>
-        <Text style={styles.emptyText}>暂无账单记录</Text>
-      </View>
-    );
+  function apply(f: Filter) {
+    setFilter(f);
+    setPanel(undefined);
+    list.current?.scrollToOffset({offset:0,animated:false});
   }
 
-  return (
-    <View style={styles.card}>
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>账单记录</Text>
-        <Text style={styles.heroHint}>{entries.length} 笔</Text>
-      </View>
-      {entries.map((entry) => (
-        <Pressable
-          key={entry.id}
-          style={styles.billItem}
-          onPress={() => onEntryPress(entry)}
-        >
-          <View style={styles.billItemLeft}>
-            <Text style={styles.billItemPlatform}>{BILL_PLATFORM_LABEL[entry.platform as BillPlatform]}</Text>
-            <Text style={styles.billItemDate}>{entry.date}</Text>
+  async function commit(change: Change) {
+    if (lock.current || status !== "ready") return;
+    lock.current = true;
+    setSaving(true);
+    try {
+      const next = await saveBillChange(change);
+      setEntries(next);
+      setPanel(undefined);
+      if ("add" in change) apply(emptyFilter);
+    } catch {
+      Alert.alert("账单未保存","请检查可用空间和账单文件后重试。");
+    } finally {
+      lock.current = false;
+      setSaving(false);
+    }
+  }
+
+  function remove(d: Draft) {
+    Alert.alert("删除这笔账单？",d.date+"  "+d.description+"  ¥"+d.amount,[
+      {text:"取消",style:"cancel"},
+      {text:"删除",style:"destructive",onPress:()=>void commit({remove:d.id})}
+    ]);
+  }
+
+  function add() {
+    setPanel({kind:"editor",existing:false,draft:{ id:Crypto.randomUUID(),date:localDay(),
+      type:"expense",platform:"other",tradeType:"other",description:"",amount:"" }});
+  }
+  const filtered = !!(filter.start || filter.end || filter.min || filter.max || filter.type ||
+    filter.categories.length || filter.platforms.length || filter.search);
+  const close = () => setPanel(undefined);
+  const ready = status === "ready";
+  return <View style={s.screen}>
+    <FlatList ref={list} data={data.rows} keyExtractor={item=>item.id}
+      contentContainerStyle={{paddingHorizontal:14,paddingTop:16+top,paddingBottom:18}}
+      ListHeaderComponent={<View style={{gap:12}}>
+        {tabs}
+        {ready && <>
+          <View style={s.card}>
+            <View style={s.line}>{periods.map(p=>{
+              const span = range(p);
+              return <Button key={p} text={p} fill active={filter.start===span.start && filter.end===span.end}
+                onPress={()=>apply({...filter,...span})} />;
+            })}</View>
+            <Text style={s.sub}>{filtered ? "筛选后" : "全部"}结余（元）</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={s.balance}>{money(data.balance)}</Text>
+            <View style={s.line}>
+              <View style={s.fill}><Text style={s.sub}>收入</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={[s.value,s.income]}>+{money(data.totalIncome)}</Text></View>
+              <View style={s.fill}><Text style={s.sub}>支出</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={[s.value,s.expense]}>−{money(data.totalExpense)}</Text></View>
+            </View>
           </View>
-          <View style={styles.billItemRight}>
-            <Text style={[styles.billItemAmount, { color: entry.type === "income" ? "#34d399" : "#f87171" }]}>
-              {entry.type === "income" ? "+" : "-"}{entry.amount.toFixed(2)}
-            </Text>
-            <Text style={styles.billItemTradeType}>{BILL_TRADE_TYPE_LABEL[entry.tradeType]}</Text>
+          <View style={s.between}>
+            <Text style={s.title}>交易明细 · {data.rows.length} 笔</Text>
+            {filtered && <Button text="清除筛选" onPress={()=>apply(emptyFilter)} />}
           </View>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
-export type BillToolbarProps = {
-  onFilterPress: () => void;
-  onAddPress: () => void;
-  onSubmitPress: () => void;
-};
-
-export function BillToolbar({ onFilterPress, onAddPress, onSubmitPress }: BillToolbarProps) {
-  const palette = usePalette();
-  const styles = useMemo(() => billStyles(palette), [palette]);
-  const [opacity, setOpacity] = useState(1);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const resetTimer = () => {
-    setOpacity(1);
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setOpacity(0.3), 5000);
-  };
-
-  const handlePress = (cb: () => void) => {
-    resetTimer();
-    cb();
-  };
-
-  useEffect(() => {
-    resetTimer();
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
-
-  return (
-    <View style={[styles.toolbarOuter, { opacity }]}>
-      <View
-        style={styles.toolbar}
-        onStartShouldSetResponder={() => { resetTimer(); return false; }}
-        onMoveShouldSetResponder={() => { resetTimer(); return false; }}
-      >
-        <Pressable style={styles.toolbarButton} onPress={() => handlePress(onFilterPress)}>
-          <Text style={styles.toolbarButtonText}>筛选</Text>
-        </Pressable>
-        <Pressable style={styles.toolbarAddButton} onPress={() => handlePress(onAddPress)}>
-          <Text style={styles.toolbarAddText}>+</Text>
-        </Pressable>
-        <Pressable style={styles.toolbarSubmitButton} onPress={() => handlePress(onSubmitPress)}>
-          <Text style={styles.toolbarSubmitText}>提交</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
-export type BillDetailModalProps = {
-  entry: BillEntry | null;
-  visible: boolean;
-  onClose: () => void;
-};
-
-export function BillDetailModal({ entry, visible, onClose }: BillDetailModalProps) {
-  const palette = usePalette();
-  const styles = useMemo(() => billStyles(palette), [palette]);
-  const [previewImage, setPreviewImage] = useState<string | null>(null);
-  if (!entry) return null;
-
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>账单详情</Text>
-            <Pressable onPress={onClose} hitSlop={10}>
-              <Text style={styles.modalClose}>✕</Text>
-            </Pressable>
-          </View>
-          <ScrollView showsVerticalScrollIndicator={false}>
-            {/* 图片区域 */}
-            {entry.imageUri ? (
-              <Pressable onPress={() => setPreviewImage(entry.imageUri!)}>
-                <Image source={{ uri: entry.imageUri }} style={styles.modalImage} resizeMode="cover" />
-                <Text style={styles.imageHint}>点击查看大图</Text>
-              </Pressable>
-            ) : (
-              <View style={styles.imagePlaceholder}>
-                <Text style={styles.imagePlaceholderText}>暂无截图</Text>
-              </View>
-            )}
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>金额</Text>
-              <Text style={[styles.detailValue, { color: entry.type === "income" ? "#34d399" : "#f87171" }]}>
-                {entry.type === "income" ? "+" : "-"}{entry.amount.toFixed(2)} 元
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>交易类型</Text>
-              <Text style={styles.detailValue}>{BILL_TRADE_TYPE_LABEL[entry.tradeType]}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>平台</Text>
-              <Text style={styles.detailValue}>{BILL_PLATFORM_LABEL[entry.platform as BillPlatform]}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>日期</Text>
-              <Text style={styles.detailValue}>{entry.date}</Text>
-            </View>
-            {entry.transactionId && (
-              <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>交易编号</Text>
-                <Text style={styles.detailValue}>{entry.transactionId}</Text>
-              </View>
-            )}
-            {entry.description && (
-              <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>描述</Text>
-                <Text style={styles.detailValue}>{entry.description}</Text>
-              </View>
-            )}
-          </ScrollView>
+        </>}
+      </View>}
+      ListEmptyComponent={<View style={[s.card,{marginTop:12}]}>
+        <Text style={s.text}>{status==="failed" ? "账单读取失败，已暂停写入，请重试。" :
+          !ready ? "正在读取账单…" : filtered ? "没有符合条件的交易" : "还没有账单，记下第一笔收支吧。"}</Text>
+        {status==="failed" && <Button text="重新读取" onPress={()=>setStatus("loading")} />}
+        {ready && !filtered && <Text style={s.sub}>可手动记账或批量导入交易截图。账单收支不会改变资产快照。</Text>}
+      </View>}
+      renderItem={({item})=><Pressable style={s.row} onPress={()=>setPanel({kind:"editor",existing:true,
+        draft:{...item,amount:item.amount.toFixed(2)}})}>
+        <View style={s.icon}><Text style={s.buttonText}>{BILL_TRADE_TYPE_LABEL[item.tradeType].slice(0,2)}</Text></View>
+        <View style={s.fill}>
+          <Text numberOfLines={1} style={s.text}>{item.description || BILL_TRADE_TYPE_LABEL[item.tradeType]}</Text>
+          <Text style={s.sub}>{item.date} {item.time} · {BILL_PLATFORM_LABEL[item.platform]}</Text>
         </View>
-      </View>
-      {/* 图片预览弹窗 */}
-      <Modal visible={!!previewImage} transparent animationType="fade" onRequestClose={() => setPreviewImage(null)}>
-        <View style={styles.previewOverlay}>
-          <Pressable style={styles.previewCloseArea} onPress={() => setPreviewImage(null)} />
-          {previewImage && (
-            <Image source={{ uri: previewImage }} style={styles.previewImage} resizeMode="contain" />
-          )}
-          <Pressable style={styles.previewCloseBtn} onPress={() => setPreviewImage(null)}>
-            <Text style={styles.previewCloseText}>关闭</Text>
-          </Pressable>
-        </View>
-      </Modal>
-    </Modal>
-  );
-}
-
-export type BillPageProps = {
-  summary: BillViewProps["summary"];
-  entries: BillEntry[];
-  filter?: BillFilter;
-  onFilterChange?: (filter: BillFilter) => void;
-};
-
-export function BillPage({ summary, entries, filter = defaultBillFilter, onFilterChange }: BillPageProps) {
-  const palette = usePalette();
-  const styles = useMemo(() => billStyles(palette), [palette]);
-  return (
-    <>
-      <BillSummaryCard summary={summary} filter={filter} onFilterChange={onFilterChange!} />
-      <BillListCard entries={entries} onEntryPress={() => {}} />
-    </>
-  );
+        <Text style={[s.value,s[item.type]]}>{item.type==="income" ? "+" : "−"}{money(item.amount)}</Text>
+      </Pressable>} />
+    {ready && <View style={s.toolbar}>
+      <Button fill text="筛选" onPress={()=>setPanel({kind:"filter"})} />
+      <Button fill text="截图导入" onPress={()=>setPanel({kind:"import"})} />
+      <Button fill text="＋ 记一笔" active onPress={add} />
+    </View>}
+    {panel?.kind==="filter" && <Filters initial={filter} apply={apply} close={close} />}
+    {panel?.kind==="import" && <BatchImport engine={engine} entries={entries} busy={saving} close={close}
+      save={rows=>void commit({add:rows})} />}
+    {panel?.kind==="editor" && <Editor initial={panel.draft} batch={false} busy={saving} onClose={close}
+      onRemove={panel.existing ? ()=>remove(panel.draft) : undefined}
+      onSave={draft=>void commit(panel.existing ? {update:toEntry(draft)} : {add:[toEntry(draft)]})} />}
+  </View>;
 }
