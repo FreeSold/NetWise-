@@ -1,6 +1,7 @@
+import type { Palette } from "../../app/theme";
 import { StyleSheet } from "react-native";
 
-export const billStyles = StyleSheet.create({
+export const billStyles = (t: Palette) => StyleSheet.create({
   heroCard: {
     marginTop: 8,
     paddingHorizontal: 16,
@@ -13,7 +14,7 @@ export const billStyles = StyleSheet.create({
     marginBottom: 8
   },
   heroHint: {
-    color: "#93c5fd",
+    color: t.muted,
     fontSize: 13
   },
   filterButton: {
@@ -31,7 +32,7 @@ export const billStyles = StyleSheet.create({
   },
   filterBadge: {
     marginLeft: 6,
-    backgroundColor: "#3b82f6",
+    backgroundColor: t.button,
     borderRadius: 10,
     minWidth: 18,
     height: 18,
@@ -45,7 +46,7 @@ export const billStyles = StyleSheet.create({
     fontWeight: "600"
   },
   heroTotal: {
-    color: "white",
+    color: t.ink,
     fontSize: 44,
     fontWeight: "700",
     textAlign: "center",
@@ -64,21 +65,21 @@ export const billStyles = StyleSheet.create({
     alignItems: "center"
   },
   quickStatLabel: {
-    color: "#93c5fd",
+    color: t.muted,
     fontSize: 12,
     marginBottom: 4
   },
   quickStatValue: {
-    color: "white",
+    color: t.ink,
     fontSize: 18,
     fontWeight: "700"
   },
   card: {
-    marginHorizontal: -20,
+    marginHorizontal: 0,
     marginTop: 12,
     padding: 16,
     borderRadius: 16,
-    backgroundColor: "#1e3a5f"
+    backgroundColor: t.card
   },
   sectionHeader: {
     flexDirection: "row",
@@ -87,12 +88,12 @@ export const billStyles = StyleSheet.create({
     marginBottom: 12
   },
   sectionTitle: {
-    color: "white",
+    color: t.ink,
     fontSize: 15,
     fontWeight: "600"
   },
   emptyText: {
-    color: "#64748b",
+    color: t.muted,
     fontSize: 13,
     textAlign: "center",
     paddingVertical: 20
@@ -112,13 +113,13 @@ export const billStyles = StyleSheet.create({
     alignItems: "flex-end"
   },
   billItemPlatform: {
-    color: "white",
+    color: t.ink,
     fontSize: 14,
     fontWeight: "500",
     marginBottom: 4
   },
   billItemDate: {
-    color: "#64748b",
+    color: t.muted,
     fontSize: 12
   },
   billItemAmount: {
@@ -127,7 +128,7 @@ export const billStyles = StyleSheet.create({
     marginBottom: 4
   },
   billItemTradeType: {
-    color: "#93c5fd",
+    color: t.muted,
     fontSize: 12
   },
   modalOverlay: {
@@ -138,7 +139,7 @@ export const billStyles = StyleSheet.create({
     padding: 20
   },
   modalContent: {
-    backgroundColor: "#1e3a5f",
+    backgroundColor: t.card,
     borderRadius: 16,
     padding: 20,
     width: "100%",
@@ -151,12 +152,12 @@ export const billStyles = StyleSheet.create({
     marginBottom: 16
   },
   modalTitle: {
-    color: "white",
+    color: t.ink,
     fontSize: 18,
     fontWeight: "600"
   },
   modalClose: {
-    color: "#93c5fd",
+    color: t.muted,
     fontSize: 20
   },
   modalImage: {
@@ -164,10 +165,10 @@ export const billStyles = StyleSheet.create({
     height: 200,
     borderRadius: 8,
     marginBottom: 8,
-    backgroundColor: "#0f172a"
+    backgroundColor: t.card
   },
   imageHint: {
-    color: "#64748b",
+    color: t.muted,
     fontSize: 11,
     textAlign: "center",
     marginBottom: 16
@@ -176,7 +177,7 @@ export const billStyles = StyleSheet.create({
     width: "100%",
     height: 120,
     borderRadius: 8,
-    backgroundColor: "#0f172a",
+    backgroundColor: t.card,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 16,
@@ -185,7 +186,7 @@ export const billStyles = StyleSheet.create({
     borderStyle: "dashed"
   },
   imagePlaceholderText: {
-    color: "#64748b",
+    color: t.muted,
     fontSize: 13
   },
   previewOverlay: {
@@ -210,7 +211,7 @@ export const billStyles = StyleSheet.create({
     bottom: 30,
     paddingHorizontal: 30,
     paddingVertical: 12,
-    backgroundColor: "rgba(255,255,255,0.2)",
+    backgroundColor: t.soft,
     borderRadius: 20
   },
   previewCloseText: {
@@ -225,7 +226,7 @@ export const billStyles = StyleSheet.create({
     justifyContent: "flex-end"
   },
   filterContent: {
-    backgroundColor: "#1e3a5f",
+    backgroundColor: t.card,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
@@ -238,19 +239,19 @@ export const billStyles = StyleSheet.create({
     marginBottom: 20
   },
   filterTitle: {
-    color: "white",
+    color: t.ink,
     fontSize: 18,
     fontWeight: "600"
   },
   filterClose: {
-    color: "#93c5fd",
+    color: t.muted,
     fontSize: 20
   },
   filterSection: {
     marginBottom: 20
   },
   filterSectionTitle: {
-    color: "#93c5fd",
+    color: t.muted,
     fontSize: 14,
     fontWeight: "500",
     marginBottom: 12
@@ -264,16 +265,16 @@ export const billStyles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: t.soft,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.1)"
   },
   filterTagActive: {
-    backgroundColor: "#3b82f6",
-    borderColor: "#3b82f6"
+    backgroundColor: t.button,
+    borderColor: t.line
   },
   filterTagText: {
-    color: "#94a3b8",
+    color: t.muted,
     fontSize: 13
   },
   filterTagTextActive: {
@@ -287,17 +288,17 @@ export const billStyles = StyleSheet.create({
   },
   filterInput: {
     flex: 1,
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: t.soft,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: "white",
+    color: t.ink,
     fontSize: 14,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.1)"
   },
   filterInputDivider: {
-    color: "#64748b",
+    color: t.muted,
     fontSize: 14
   },
   filterActions: {
@@ -312,11 +313,11 @@ export const billStyles = StyleSheet.create({
     flex: 1,
     paddingVertical: 14,
     borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: t.soft,
     alignItems: "center"
   },
   filterResetText: {
-    color: "#94a3b8",
+    color: t.muted,
     fontSize: 15,
     fontWeight: "500"
   },
@@ -324,7 +325,7 @@ export const billStyles = StyleSheet.create({
     flex: 2,
     paddingVertical: 14,
     borderRadius: 12,
-    backgroundColor: "#3b82f6",
+    backgroundColor: t.button,
     alignItems: "center"
   },
   filterApplyText: {
@@ -344,7 +345,7 @@ export const billStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "white",
+    backgroundColor: t.card,
     borderRadius: 16,
     paddingVertical: 8,
     paddingHorizontal: 16,
@@ -360,7 +361,7 @@ export const billStyles = StyleSheet.create({
     paddingHorizontal: 16
   },
   toolbarButtonText: {
-    color: "#2563eb",
+    color: t.accent,
     fontSize: 15,
     fontWeight: "600"
   },
@@ -368,7 +369,7 @@ export const billStyles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#2563eb",
+    backgroundColor: t.button,
     alignItems: "center",
     justifyContent: "center"
   },
@@ -379,7 +380,7 @@ export const billStyles = StyleSheet.create({
     lineHeight: 24
   },
   toolbarSubmitButton: {
-    backgroundColor: "#2563eb",
+    backgroundColor: t.button,
     borderRadius: 10,
     paddingVertical: 8,
     paddingHorizontal: 20
@@ -397,11 +398,11 @@ export const billStyles = StyleSheet.create({
     borderBottomColor: "rgba(255,255,255,0.1)"
   },
   detailLabel: {
-    color: "#93c5fd",
+    color: t.muted,
     fontSize: 14
   },
   detailValue: {
-    color: "white",
+    color: t.ink,
     fontSize: 14,
     fontWeight: "500"
   }

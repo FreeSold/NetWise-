@@ -1,7 +1,8 @@
+import { usePalette } from "../theme";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { Pressable, SafeAreaView, Text, TextInput, View } from "react-native";
 import { common, lockScreen } from "../../copy";
-import { styles } from "../AppStyles";
+import { appStyles } from "../AppStyles";
 
 export type AppLockGateProps = {
   androidTopInset: number;
@@ -24,6 +25,7 @@ export type AppLockGateProps = {
  * 安全未就绪时的占位，或口令 / 生物识别解锁界面。主界面应在 `securityReady && appUnlocked` 时再渲染。
  */
 export function AppLockGate(props: AppLockGateProps) {
+  const styles = appStyles(usePalette());
   const {
     androidTopInset,
     securityReady,

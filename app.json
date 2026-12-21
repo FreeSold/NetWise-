@@ -4,9 +4,9 @@
     "slug": "netwise",
     "scheme": "netwise",
     "icon": "./assets/icon.png",
-    "version": "1.0.14",
+    "version": "1.0.16",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "assetBundlePatterns": [
       "assets/**/*"
     ],
@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "com.wanga.netwise",
-      "versionCode": 24
+      "versionCode": 26
     },
     "plugins": [
       "expo-dev-client",

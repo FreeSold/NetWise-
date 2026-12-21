@@ -1,3 +1,4 @@
+import { usePalette } from "../app/theme";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
@@ -27,6 +28,7 @@ export const TrendLineChart = memo(
   chartTextColor,
   hiddenClasses
 }: TrendLineChartProps) {
+  const palette = usePalette();
   const [width, setWidth] = useState(320);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [tooltipClusterW, setTooltipClusterW] = useState<number | null>(null);
@@ -265,7 +267,7 @@ export const TrendLineChart = memo(
                     y1={y}
                     x2={computed.plotW}
                     y2={y}
-                    stroke="#475569"
+                    stroke={palette.line}
                     strokeWidth={1}
                   />
                 );
@@ -298,7 +300,7 @@ export const TrendLineChart = memo(
                   opacity={0.92}
                 />
               ))}
-              <Path d={computed.path} stroke="#2563eb" strokeWidth={3} fill="none" />
+              <Path d={computed.path} stroke={palette.accent} strokeWidth={3} fill="none" />
             </Svg>
             <View style={styles.panLayer} {...panResponder.panHandlers} accessibilityLabel="横向拖动查看历史数据">
               <Pressable style={StyleSheet.absoluteFill} onPress={() => setSelectedDate(null)} accessibilityRole="button" />

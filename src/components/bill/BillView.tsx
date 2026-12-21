@@ -1,6 +1,8 @@
+import { useMemo } from "react";
+import { usePalette } from "../../app/theme";
 import { Image, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useEffect, useRef, useState } from "react";
-import { billStyles as styles } from "./billStyles";
+import { billStyles } from "./billStyles";
 import {
   type BillEntry,
   type BillPlatform,
@@ -48,6 +50,8 @@ export type BillFilterModalProps = {
 };
 
 export function BillFilterModal({ visible, filter, onClose, onApply }: BillFilterModalProps) {
+  const palette = usePalette();
+  const styles = useMemo(() => billStyles(palette), [palette]);
   const [localFilter, setLocalFilter] = useState<BillFilter>(filter);
 
   const toggleTradeType = (type: BillTradeType) => {
@@ -188,6 +192,8 @@ export function BillFilterModal({ visible, filter, onClose, onApply }: BillFilte
 }
 
 export function BillSummaryCard({ summary, filter, onFilterChange }: BillViewProps) {
+  const palette = usePalette();
+  const styles = useMemo(() => billStyles(palette), [palette]);
   const [filterVisible, setFilterVisible] = useState(false);
 
   // 计算已选条件数量
@@ -235,6 +241,8 @@ export type BillListCardProps = {
 };
 
 export function BillListCard({ entries, onEntryPress }: BillListCardProps) {
+  const palette = usePalette();
+  const styles = useMemo(() => billStyles(palette), [palette]);
   if (entries.length === 0) {
     return (
       <View style={styles.card}>
@@ -281,6 +289,8 @@ export type BillToolbarProps = {
 };
 
 export function BillToolbar({ onFilterPress, onAddPress, onSubmitPress }: BillToolbarProps) {
+  const palette = usePalette();
+  const styles = useMemo(() => billStyles(palette), [palette]);
   const [opacity, setOpacity] = useState(1);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -330,6 +340,8 @@ export type BillDetailModalProps = {
 };
 
 export function BillDetailModal({ entry, visible, onClose }: BillDetailModalProps) {
+  const palette = usePalette();
+  const styles = useMemo(() => billStyles(palette), [palette]);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   if (!entry) return null;
 
@@ -412,6 +424,8 @@ export type BillPageProps = {
 };
 
 export function BillPage({ summary, entries, filter = defaultBillFilter, onFilterChange }: BillPageProps) {
+  const palette = usePalette();
+  const styles = useMemo(() => billStyles(palette), [palette]);
   return (
     <>
       <BillSummaryCard summary={summary} filter={filter} onFilterChange={onFilterChange!} />

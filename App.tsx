@@ -1,3 +1,5 @@
+import { palettes, Theme, useAppearance } from "./src/app/theme";
+import Svg, { Defs, LinearGradient, Stop, Rect, Circle } from "react-native-svg";
 ﻿import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Crypto from "expo-crypto";
@@ -8,7 +10,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Picker } from "@react-native-picker/picker";
 import { Alert, Image, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar, StyleSheet, Text, TextInput, View } from "react-native";
 import { AppLockGate } from "./src/app/components/AppLockGate";
-import { styles } from "./src/app/AppStyles";
+import { appStyles } from "./src/app/AppStyles";
 import { formatOcrRuleScopeLabel } from "./src/app/formatOcrRuleScopeLabel";
 import {
   ASSET_CLASS_LABEL,
@@ -148,21 +150,11 @@ export default function App() {
     });
   };
   /** 资产页皮肤模式，true=暗色，false=明亮 */
-  const DARK_MODE_KEY = "netwise.assetDarkMode";
-  const [assetDarkMode, setAssetDarkMode] = useState(true);
-  useEffect(() => {
-    (async () => {
-      const stored = await SecureStore.getItemAsync(DARK_MODE_KEY);
-      if (stored === "false") setAssetDarkMode(false);
-    })();
-  }, []);
-  const toggleAssetDarkMode = () => {
-    setAssetDarkMode(prev => {
-      const next = !prev;
-      SecureStore.setItemAsync(DARK_MODE_KEY, next ? "true" : "false");
-      return next;
-    });
-  };
+  const { theme, picker } = useAppearance();
+  const styles = useMemo(() => appStyles(theme), [theme]);
+  const assetDarkMode = theme === palettes.mint;
+  const paper = theme === palettes.paper;
+  const blue = theme === palettes.blue;
   /** 各折线卡片独立的展示类型，key：trend-main / platform-alipay / platform-cmb / platform-wechat / cm-模块id */
   const [trendFiltersByModule, setTrendFiltersByModule] = useState<Record<string, TrendFilter>>({});
   /** 当前展开「折线类型」下拉的卡片 key，null 表示全关 */
@@ -226,7 +218,7 @@ export default function App() {
   const stockAmount = dailySummary.byClass.stock;
   const wealthManagementAmount = dailySummary.byClass.wealth_management;
   const cardAlpha = Math.max(0.3, Math.min(1, cardOpacityPercent / 100));
-  const cardBackgroundColor = `rgba(255,255,255,${cardAlpha})`;
+  const cardBackgroundColor = theme.card + Math.round(cardAlpha * 255).toString(16).padStart(2, "0");
   /** 与卡片同步：槽用同一白底 alpha；填充条蓝色 alpha 随卡片透明度变化 */
   const opacityTrackFillColor = `rgba(59,130,246,${Math.min(1, 0.38 + cardAlpha * 0.62)})`;
   /** 卡片 30%～100% 映射到控件 50%～100%，与卡片透明度联动且不单独展示 */
@@ -234,32 +226,33 @@ export default function App() {
   const modulePressOpacityStyle = (factor = 1) => ({ opacity: moduleControlOpacity * factor });
   const hiddenPlatformModules = PLATFORM_TREND_ORDER.filter((platform) => !visiblePlatformModules.includes(platform));
 
-  // 资产页皮肤样式（true=暗色，false=明亮）
   const assetSkin = {
-    heroCardBg:      assetDarkMode ? "#1e3a5f" : "#0b63c8",
-    heroHintColor:   assetDarkMode ? "#93c5fd" : "#bfdbfe",
-    cardBg:          assetDarkMode ? "#1e3a5f" : "rgba(255,255,255,0.86)",
-    cardBorder:      assetDarkMode ? "rgba(255,255,255,0.1)" : "#e2e8f0",
-    cardTitleColor:  assetDarkMode ? "white" : "#1e293b",
-    cardSubColor:    assetDarkMode ? "#93c5fd" : "#334155",
-    textPrimary:     assetDarkMode ? "white" : "#1e293b",
-    textSecondary:   assetDarkMode ? "#94a3b8" : "#64748b",
-    textAccent:      assetDarkMode ? "#34d399" : "#059669",
-    chartLineColor:  assetDarkMode ? "#2563eb" : "#2563eb",
-    chartGridColor:  assetDarkMode ? "rgba(255,255,255,0.1)" : "#f1f5f9",
-    chartTextColor:  assetDarkMode ? "#93c5fd" : "#64748b",
-    cardBgOpaque:    assetDarkMode ? "#1e3a5f" : "white",
-    // 控件颜色（暗色/亮色）
-    btnBg:           assetDarkMode ? "#0a1f36" : "#1e40af",
-    hintTextColor:   assetDarkMode ? "#93c5fd" : "#64748b",
-    ruleCellBg:      assetDarkMode ? "#0a1f36" : "#f4f8ff",
-    ruleCellBorder:  assetDarkMode ? "#0a1f36" : "#b7d4fb",
-    ruleCellText:    assetDarkMode ? "white" : "#163d7a",
-    tagHiddenBg:     assetDarkMode ? "#0a1f36" : "#eef5ff",
-    tagHiddenBorder: assetDarkMode ? "#0a1f36" : "#bfdbfe",
-    tagHiddenText:   assetDarkMode ? "white" : "#1d4ed8",
+    heroCardBg: theme.button, cardBgOpaque: theme.card, cardTitleColor: theme.ink,
+    textSecondary: theme.muted, chartTextColor: theme.muted, hintTextColor: theme.muted,
+    btnBg: theme.button, ruleCellBg: theme.soft, ruleCellBorder: theme.line,
+    ruleCellText: theme.ink, tagHiddenBg: theme.soft, tagHiddenBorder: theme.line,
+    tagHiddenText: theme.accent
   };
-  const cardBorderColor = assetDarkMode ? assetSkin.cardBorder : `rgba(226,232,240,${cardAlpha})`;
+  const cardBorderColor = theme.line;
+  const amounts = [cashAmount, fundAmount, insuranceAmount, stockAmount, wealthManagementAmount];
+  const distribution = (
+    <View style={[styles.card, { backgroundColor: cardBackgroundColor }]}>
+      <Text style={styles.cardTitle}>资产分布</Text>
+      <View style={{ flexDirection: "row", gap: 3, borderRadius: 5, overflow: "hidden", marginVertical: 5 }}>
+        {amounts.map((value, i) => value > 0 && Number.isFinite(value) ?
+          <View key={i} style={{ flex: value, height: 8, backgroundColor: theme.dots[i] }} /> : null)}
+      </View>
+      {ASSET_CLASS_ORDER.map((id, i) => (
+        <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 9, paddingVertical: 5 }}>
+          <View style={{ height: 9, width: 9, borderRadius: 3, backgroundColor: theme.dots[i] }} />
+          <Text style={{ color: theme.ink, flex: 1 }}>{ASSET_CLASS_LABEL[id]}</Text>
+          <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 16, fontFamily: paper ? "serif" : undefined }}>
+            {formatDisplayAmount(amounts[i])}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
 
   function renderModuleInfoIcon(title: string, body: string, useModuleOpacity = false) {
     return (
@@ -1512,6 +1505,7 @@ export default function App() {
 
   if (!securityReady || !appUnlocked) {
     return (
+      <Theme.Provider value={theme}>
       <AppLockGate
         androidTopInset={androidTopInset}
         securityReady={securityReady}
@@ -1528,12 +1522,14 @@ export default function App() {
         onPasscodeSubmit={handlePasscodeSubmit}
         onBiometricUnlock={handleBiometricUnlock}
       />
+      </Theme.Provider>
     );
   }
 
   return (
+    <Theme.Provider value={theme}>
     <SafeAreaView style={styles.container}>
-      <ExpoStatusBar style="auto" />
+      <ExpoStatusBar style={assetDarkMode ? "light" : "dark"} />
       <Modal
         visible={moduleHintPopover !== null}
         animationType="fade"
@@ -1981,7 +1977,7 @@ export default function App() {
                     const dp: Record<string,string> = { year: "年", month: "月", day: "日" };
                     return (
                       <Pressable key={p} onPress={() => applyDatePeriod(p)}>
-                        <Text style={{ fontSize: 13, fontWeight: active ? "700" : "400", color: active ? "#3b82f6" : assetSkin.hintTextColor }}>{dp[p]}</Text>
+                        <Text style={{ fontSize: 13, fontWeight: active ? "700" : "400", color: active ? theme.accent : assetSkin.hintTextColor }}>{dp[p]}</Text>
                       </Pressable>
                     );
                   })}
@@ -1990,7 +1986,7 @@ export default function App() {
                   </Pressable>
                 </View>
               </View>
-              <Text style={[styles.billTabSummaryTotal, { color: assetSkin.hintTextColor }]}>{billSummary.balance.toFixed(2)}</Text>
+              <Text style={[styles.billTabSummaryTotal, { color: theme.ink }]}>{billSummary.balance.toFixed(2)}</Text>
               <View style={styles.billTabStatRow}>
                 <View style={styles.billTabStatItem}>
                   <Text style={[styles.billTabStatLabel, assetDarkMode && { color: assetSkin.hintTextColor }]}>收入</Text>
@@ -2003,9 +1999,20 @@ export default function App() {
               </View>
             </View>
           ) : (
-            <View style={styles.billTabSummary}>
+            <View style={[styles.billTabSummary, { paddingVertical: 18, borderRadius: 18, overflow: "hidden" }, blue && { backgroundColor: theme.button }]}>
+              {blue && (
+                <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }}>
+                  <Svg width="100%" height="100%">
+                <Defs><LinearGradient id="hero" x1="0%" y1="0%" x2="100%" y2="80%">
+                  <Stop offset="0" stopColor="#1449c5" /><Stop offset="1" stopColor="#347eff" />
+                </LinearGradient></Defs>
+                <Rect width="100%" height="100%" fill="url(#hero)" />
+                <Circle cx="96%" cy="25%" r="88" fill="none" stroke="#ffffff12" strokeWidth="36" />
+                  </Svg>
+                </View>
+              )}
               <View style={styles.billTabSummaryRow}>
-                <Text style={[styles.billTabSummaryHint, assetDarkMode && { color: assetSkin.hintTextColor }]}>{labels.heroTotalHint}</Text>
+                <Text style={[styles.billTabSummaryHint, { color: blue ? "white" : theme.muted, flexShrink: 1 }]}>{labels.heroTotalHint}</Text>
                 <View style={styles.heroActions}>
                   <Pressable style={[styles.manageButton, modulePressOpacityStyle(), { backgroundColor: assetSkin.btnBg }]} onPress={() => setManageVisible(true)}>
                     <Text style={styles.manageButtonText}>{labels.importButton}</Text>
@@ -2015,33 +2022,10 @@ export default function App() {
                   </Pressable>
                 </View>
               </View>
-              <Text style={[styles.billTabSummaryTotal, { color: assetSkin.hintTextColor }]}>{formatDisplayAmount(dailySummary.total)}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.billTabSummaryTotal, {
+                color: blue ? "white" : theme.ink, fontSize: 38, fontFamily: paper ? "serif" : undefined
+              }]}>{formatDisplayAmount(dailySummary.total)}</Text>
               {dbInitError ? <Text style={styles.heroError}>{fmt.heroDbErrorLine(dbInitError)}</Text> : null}
-              <View style={styles.billTabStatRow}>
-                <View style={styles.billTabStatItem}>
-                  <Text style={[styles.billTabStatLabel, assetDarkMode && { color: assetSkin.hintTextColor }]}>{labels.quickStatCash}</Text>
-                  <Text style={[styles.billTabStatValue, { color: BREAKDOWN_LINE_COLORS.cash }]}>{formatDisplayAmount(cashAmount)}</Text>
-                </View>
-                <View style={styles.billTabStatItem}>
-                  <Text style={[styles.billTabStatLabel, assetDarkMode && { color: assetSkin.hintTextColor }]}>{labels.quickStatFund}</Text>
-                  <Text style={[styles.billTabStatValue, { color: BREAKDOWN_LINE_COLORS.fund }]}>{formatDisplayAmount(fundAmount)}</Text>
-                </View>
-                <View style={styles.billTabStatItem}>
-                  <Text style={[styles.billTabStatLabel, assetDarkMode && { color: assetSkin.hintTextColor }]}>{labels.quickStatInsurance}</Text>
-                  <Text style={[styles.billTabStatValue, { color: BREAKDOWN_LINE_COLORS.insurance }]}>{formatDisplayAmount(insuranceAmount)}</Text>
-                </View>
-              </View>
-              <View style={styles.billTabStatRow}>
-                <View style={styles.billTabStatItem}>
-                  <Text style={[styles.billTabStatLabel, assetDarkMode && { color: assetSkin.hintTextColor }]}>{labels.quickStatStock}</Text>
-                  <Text style={[styles.billTabStatValue, { color: BREAKDOWN_LINE_COLORS.stock }]}>{formatDisplayAmount(stockAmount)}</Text>
-                </View>
-                <View style={styles.billTabStatItem}>
-                  <Text style={[styles.billTabStatLabel, assetDarkMode && { color: assetSkin.hintTextColor }]}>{labels.quickStatWealth}</Text>
-                  <Text style={[styles.billTabStatValue, { color: BREAKDOWN_LINE_COLORS.wealth_management }]}>{formatDisplayAmount(wealthManagementAmount)}</Text>
-                </View>
-                <View style={styles.billTabStatItem} />
-              </View>
             </View>
           )}
         </View>
@@ -2049,6 +2033,7 @@ export default function App() {
         <View style={{ position: "relative" }}>
           {/* 资产视图（始终渲染，通过 viewHidden 切换可见性，避免 SVG 组件销毁重建） */}
           <View style={mainView === "asset" ? undefined : styles.viewHidden}>
+        {paper && distribution}
         <View
           collapsable={false}
           style={[
@@ -2100,6 +2085,7 @@ export default function App() {
           ) : null}
         </View>
 
+        {!paper && distribution}
         {visiblePlatformModules.map((platform) => (
           <View
             key={platform}
@@ -2185,7 +2171,7 @@ export default function App() {
                   </View>
                   {customModuleTrendBreakdown[m.id]?.length ? (
                     <View style={{ flexDirection: "row", gap: 14, marginTop: 2, flexWrap: "wrap" }}>
-                      {customModuleTrendBreakdown[m.id].map((ser) => {
+                      {customModuleTrendBreakdown[m.id]?.map((ser) => {
                         const k = `cm-${m.id}`;
                         const hidden = hiddenClassesByModule[k]?.has(ser.assetClass);
                         return (
@@ -2256,6 +2242,7 @@ export default function App() {
             contentContainerStyle={styles.settingsScrollContent}
             showsVerticalScrollIndicator={false}
           >
+          {picker}
           <View style={styles.settingsOpacityBarRow}>
             <Text style={styles.settingsOpacityInlineLabel}>{labels.opacityLabel}</Text>
             <View
@@ -2288,18 +2275,7 @@ export default function App() {
                   <Text style={[styles.opacityTrackPercentText, assetDarkMode && { color: "white" }]}>{cardOpacityPercent}%</Text>
                 </View>
               </View>
-              {/* 皮肤切换按钮 */}
-              <Pressable
-                style={[styles.skinSwitchButton, modulePressOpacityStyle()]}
-                onPress={toggleAssetDarkMode}
-              >
-                <View style={styles.skinGradientBlock}>
-                  <View style={[styles.skinGradientQuarter, { backgroundColor: assetDarkMode ? "#1e3a5f" : "#f8fafc" }]} />
-                  <View style={[styles.skinGradientQuarter, { backgroundColor: assetDarkMode ? "#2563eb" : "#93c5fd" }]} />
-                  <View style={[styles.skinGradientQuarter, { backgroundColor: assetDarkMode ? "#f87171" : "#fbbf24" }]} />
-                  <View style={[styles.skinGradientQuarter, { backgroundColor: assetDarkMode ? "#34d399" : "#1e3a5f" }]} />
-                </View>
-              </Pressable>
+
             </View>
           </View>
           <View style={[styles.settingsCard, { backgroundColor: assetDarkMode ? assetSkin.cardBgOpaque : cardBackgroundColor }]}>
@@ -2521,18 +2497,7 @@ export default function App() {
                   <Text style={styles.clearActionText}>{labels.clearAllImports}</Text>
                 </Pressable>
               </View>
-              {/* 皮肤切换按钮 */}
-              <Pressable
-                style={[styles.skinSwitchButton, modulePressOpacityStyle()]}
-                onPress={toggleAssetDarkMode}
-              >
-                <View style={styles.skinGradientBlock}>
-                  <View style={[styles.skinGradientQuarter, { backgroundColor: assetDarkMode ? "#1e3a5f" : "#f8fafc" }]} />
-                  <View style={[styles.skinGradientQuarter, { backgroundColor: assetDarkMode ? "#2563eb" : "#93c5fd" }]} />
-                  <View style={[styles.skinGradientQuarter, { backgroundColor: assetDarkMode ? "#f87171" : "#fbbf24" }]} />
-                  <View style={[styles.skinGradientQuarter, { backgroundColor: assetDarkMode ? "#34d399" : "#1e3a5f" }]} />
-                </View>
-              </Pressable>
+
             </View>
           </View>
           <View style={[styles.settingsCard, { backgroundColor: assetDarkMode ? assetSkin.cardBgOpaque : cardBackgroundColor }]}>
@@ -2782,6 +2747,6 @@ export default function App() {
         </SafeAreaView>
       ) : null}
     </SafeAreaView>
+    </Theme.Provider>
   );
 }
-

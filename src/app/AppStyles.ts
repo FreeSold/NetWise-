@@ -1,9 +1,10 @@
+import type { Palette } from "./theme";
 import { Platform, StyleSheet } from "react-native";
 
-export const styles = StyleSheet.create({
+export const appStyles = (t: Palette) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#0b63c8"
+    backgroundColor: t.page
   },
   pageOverlay: {
     position: "absolute",
@@ -11,45 +12,45 @@ export const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: "#0b63c8",
+    backgroundColor: t.page,
     padding: 16,
     gap: 12,
     zIndex: 20
   },
   lockContainer: {
     flex: 1,
-    backgroundColor: "#0b63c8",
+    backgroundColor: t.page,
     justifyContent: "center",
     padding: 20
   },
   lockCard: {
     borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.96)",
+    backgroundColor: t.card,
     padding: 18,
     gap: 12
   },
   lockTitle: {
-    color: "#163d7a",
+    color: t.ink,
     fontSize: 24,
     fontWeight: "700"
   },
   lockSubtitle: {
-    color: "#4f76b3",
+    color: t.muted,
     fontSize: 14,
     lineHeight: 20
   },
   lockInput: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#b7d4fb",
-    backgroundColor: "#f4f8ff",
+    borderColor: t.line,
+    backgroundColor: t.soft,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: "#163d7a"
+    color: t.ink
   },
   lockPrimaryButton: {
     borderRadius: 12,
-    backgroundColor: "#2563eb",
+    backgroundColor: t.button,
     paddingVertical: 12,
     alignItems: "center"
   },
@@ -59,17 +60,17 @@ export const styles = StyleSheet.create({
   },
   lockSecondaryButton: {
     borderRadius: 12,
-    backgroundColor: "#eef5ff",
+    backgroundColor: t.soft,
     paddingVertical: 12,
     alignItems: "center"
   },
   lockSecondaryButtonText: {
-    color: "#1d4ed8",
+    color: t.accent,
     fontWeight: "700"
   },
   content: {
     gap: 16,
-    padding: 20,
+    padding: 14,
     overflow: "visible"
   },
   /** 资产/账单切换按钮容器 */
@@ -92,13 +93,13 @@ export const styles = StyleSheet.create({
   },
   /** 切换按钮选中态 */
   viewTabButtonActive: {
-    backgroundColor: "#0b63c8"
+    backgroundColor: t.button
   },
   /** 切换按钮文字 */
   viewTabButtonText: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#64748b"
+    color: t.muted
   },
   /** 切换按钮文字选中态 */
   viewTabButtonTextActive: {
@@ -116,11 +117,11 @@ export const styles = StyleSheet.create({
     justifyContent: "space-between"
   },
   billTabSummaryHint: {
-    color: "#64748b",
+    color: t.muted,
     fontSize: 13
   },
   billTabSummaryTotal: {
-    color: "#0b63c8",
+    color: t.accent,
     fontSize: 48,
     fontWeight: "700"
   },
@@ -134,13 +135,13 @@ export const styles = StyleSheet.create({
     alignItems: "flex-start"
   },
   billTabStatLabel: {
-    color: "#94A3B8",
+    color: t.muted,
     fontSize: 12
   },
   billTabStatValue: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#1e293b"
+    color: t.ink
   },
   /** 账单页占位文字 */
   /** 账单页筛选按钮 */
@@ -159,13 +160,13 @@ export const styles = StyleSheet.create({
   },
   /** 账单页占位文字 */
   billPlaceholderText: {
-    color: "#94a3b8",
+    color: t.muted,
     fontSize: 14,
     textAlign: "center",
     paddingVertical: 40
   },
   heroCard: {
-    backgroundColor: "#0b63c8",
+    backgroundColor: t.button,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 14,
@@ -209,7 +210,7 @@ export const styles = StyleSheet.create({
     fontSize: 13
   },
   heroTotal: {
-    color: "white",
+    color: t.ink,
     fontSize: 38,
     fontWeight: "700",
     lineHeight: 46
@@ -240,7 +241,7 @@ export const styles = StyleSheet.create({
     marginBottom: 2
   },
   quickStatValue: {
-    color: "white",
+    color: t.ink,
     fontSize: 15,
     fontWeight: "700"
   },
@@ -274,7 +275,7 @@ export const styles = StyleSheet.create({
   },
   clearActionButtonBlue: {
     borderRadius: 999,
-    backgroundColor: "#2563eb",
+    backgroundColor: t.button,
     paddingHorizontal: 12,
     paddingVertical: 6
   },
@@ -299,16 +300,16 @@ export const styles = StyleSheet.create({
     fontWeight: "700"
   },
   card: {
-    marginHorizontal: -20,
-    borderRadius: 10,
-    padding: 20,
+    marginHorizontal: 0,
+    borderRadius: 18,
+    padding: 14,
     gap: 8,
-    marginBottom: 1
+    marginBottom: 12
   },
   cardTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#163d7a"
+    color: t.ink
   },
   sectionHeaderRow: {
     flexDirection: "row",
@@ -323,14 +324,14 @@ export const styles = StyleSheet.create({
   },
   retryButton: {
     borderRadius: 999,
-    backgroundColor: "#eef5ff",
+    backgroundColor: t.soft,
     borderWidth: 1,
-    borderColor: "#bfdbfe",
+    borderColor: t.line,
     paddingHorizontal: 10,
     paddingVertical: 5
   },
   retryButtonText: {
-    color: "#1d4ed8",
+    color: t.accent,
     fontSize: 12,
     fontWeight: "700"
   },
@@ -348,7 +349,7 @@ export const styles = StyleSheet.create({
     left: 0
   },
   moduleHintPopoverCard: {
-    backgroundColor: "white",
+    backgroundColor: t.card,
     borderRadius: 14,
     padding: 14,
     gap: 10,
@@ -360,7 +361,7 @@ export const styles = StyleSheet.create({
   moduleHintPopoverTitle: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#163d7a"
+    color: t.ink
   },
   moduleHintPopoverScroll: {
     maxHeight: 320
@@ -368,11 +369,11 @@ export const styles = StyleSheet.create({
   moduleHintPopoverBody: {
     fontSize: 14,
     lineHeight: 21,
-    color: "#334155"
+    color: t.ink
   },
   moduleHintPopoverOk: {
     borderRadius: 10,
-    backgroundColor: "#2563eb",
+    backgroundColor: t.button,
     paddingVertical: 10,
     alignItems: "center"
   },
@@ -386,7 +387,7 @@ export const styles = StyleSheet.create({
     height: 13,
     borderRadius: 6.5,
     borderWidth: 1,
-    borderColor: "#64748b",
+    borderColor: t.line,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(255,255,255,0.65)"
@@ -394,7 +395,7 @@ export const styles = StyleSheet.create({
   moduleInfoIconChar: {
     fontSize: 8,
     fontWeight: "800",
-    color: "#475569",
+    color: t.muted,
     marginTop: 0
   },
   settingsLabelHintRow: {
@@ -436,7 +437,7 @@ export const styles = StyleSheet.create({
     marginRight: 4
   },
   sourceSheet: {
-    backgroundColor: "white",
+    backgroundColor: t.card,
     borderRadius: 14,
     padding: 14,
     gap: 10
@@ -444,11 +445,11 @@ export const styles = StyleSheet.create({
   sourceTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#163d7a"
+    color: t.ink
   },
   sheetButton: {
     borderRadius: 10,
-    backgroundColor: "#2563eb",
+    backgroundColor: t.button,
     paddingVertical: 10,
     alignItems: "center"
   },
@@ -458,12 +459,12 @@ export const styles = StyleSheet.create({
   },
   sheetCancelButton: {
     borderRadius: 10,
-    backgroundColor: "#eef5ff",
+    backgroundColor: t.soft,
     paddingVertical: 10,
     alignItems: "center"
   },
   sheetCancelButtonText: {
-    color: "#1d4ed8",
+    color: t.accent,
     fontWeight: "600"
   },
   previewOverlay: {
@@ -490,7 +491,7 @@ export const styles = StyleSheet.create({
     right: 20,
     bottom: 24,
     borderRadius: 999,
-    backgroundColor: "#2563eb",
+    backgroundColor: t.button,
     paddingVertical: 10,
     paddingHorizontal: 14
   },
@@ -507,10 +508,10 @@ export const styles = StyleSheet.create({
     width: "31%",
     aspectRatio: 1,
     borderWidth: 1,
-    borderColor: "#bfdbfe",
+    borderColor: t.line,
     borderStyle: "dashed",
     borderRadius: 10,
-    backgroundColor: "#eff6ff",
+    backgroundColor: t.soft,
     justifyContent: "center",
     alignItems: "center",
     overflow: "hidden"
@@ -519,10 +520,10 @@ export const styles = StyleSheet.create({
     width: "31%",
     aspectRatio: 1,
     borderWidth: 1,
-    borderColor: "#bfdbfe",
+    borderColor: t.line,
     borderStyle: "dashed",
     borderRadius: 10,
-    backgroundColor: "#eff6ff",
+    backgroundColor: t.soft,
     justifyContent: "center",
     alignItems: "center",
     overflow: "hidden"
@@ -539,7 +540,7 @@ export const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: "rgba(255,255,255,0.82)",
+    backgroundColor: t.card,
     alignItems: "center",
     justifyContent: "center"
   },
@@ -550,7 +551,7 @@ export const styles = StyleSheet.create({
     lineHeight: 14
   },
   previewTileHint: {
-    color: "#1d4ed8",
+    color: t.accent,
     fontSize: 14
   },
   assetTableHeaderRow: {
@@ -580,7 +581,7 @@ export const styles = StyleSheet.create({
   },
   fieldCaption: {
     fontSize: 11,
-    color: "#4f76b3",
+    color: t.muted,
     marginBottom: 4
   },
   assetNameColumn: {
@@ -611,7 +612,7 @@ export const styles = StyleSheet.create({
     borderRadius: 6
   },
   assetNameClearText: {
-    color: "#94a3b8",
+    color: t.muted,
     fontSize: 20,
     fontWeight: "500",
     lineHeight: 22
@@ -621,33 +622,33 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: "#e0edff",
+    backgroundColor: t.soft,
     marginBottom: 8
   },
   addRowButtonText: {
-    color: "#1d4ed8",
+    color: t.accent,
     fontSize: 12,
     fontWeight: "600"
   },
   assetNameInput: {
     alignSelf: "stretch",
-    borderColor: "#b7d4fb",
+    borderColor: t.line,
     borderWidth: 1,
     borderRadius: 8,
     paddingLeft: 34,
     paddingRight: 8,
     paddingVertical: 6,
-    backgroundColor: "#f4f8ff",
-    color: "#163d7a"
+    backgroundColor: t.soft,
+    color: t.ink
   },
   assetAmountInput: {
-    borderColor: "#b7d4fb",
+    borderColor: t.line,
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 6,
-    backgroundColor: "#f4f8ff",
-    color: "#163d7a"
+    backgroundColor: t.soft,
+    color: t.ink
   },
   assetAmountWrap: {
     width: "33.33%",
@@ -676,11 +677,11 @@ export const styles = StyleSheet.create({
     alignItems: "center"
   },
   parseGroupTitle: {
-    color: "#163d7a",
+    color: t.ink,
     fontWeight: "700"
   },
   parseGroupTotal: {
-    color: "#2563eb",
+    color: t.accent,
     fontSize: 12,
     fontWeight: "600"
   },
@@ -690,20 +691,20 @@ export const styles = StyleSheet.create({
   },
   ocrSourceHint: {
     fontSize: 12,
-    color: "#64748b"
+    color: t.muted
   },
   ocrSelectableScroll: {
     maxHeight: 220,
     minHeight: 120,
-    borderColor: "#b7d4fb",
+    borderColor: t.line,
     borderWidth: 1,
     borderRadius: 10,
-    backgroundColor: "#f8fbff",
+    backgroundColor: t.card,
     paddingHorizontal: 10,
     paddingVertical: 8
   },
   ocrSelectableText: {
-    color: "#163d7a",
+    color: t.ink,
     fontSize: 14,
     lineHeight: 22
   },
@@ -713,10 +714,10 @@ export const styles = StyleSheet.create({
     minWidth: 0,
     height: 36,
     borderRadius: 999,
-    borderColor: "#bfdbfe",
+    borderColor: t.line,
     borderWidth: 1,
     overflow: "hidden",
-    backgroundColor: "#dbeafe",
+    backgroundColor: t.soft,
     justifyContent: "center"
   },
   classDisplayRow: {
@@ -731,12 +732,12 @@ export const styles = StyleSheet.create({
     marginRight: 4
   },
   classLabelText: {
-    color: "#1d4ed8",
+    color: t.accent,
     fontWeight: "600",
     fontSize: 12
   },
   classArrowText: {
-    color: "#1d4ed8",
+    color: t.accent,
     fontSize: 10
   },
   classPickerOverlay: {
@@ -748,7 +749,7 @@ export const styles = StyleSheet.create({
     opacity: 0.02
   },
   confirmButton: {
-    backgroundColor: "#2563eb",
+    backgroundColor: t.button,
     borderRadius: 8,
     paddingVertical: 10,
     alignItems: "center"
@@ -762,7 +763,7 @@ export const styles = StyleSheet.create({
     marginBottom: 6,
     fontSize: 12,
     fontWeight: "600",
-    color: "#1e293b"
+    color: t.ink
   },
   debugDumpToolbar: {
     marginTop: 8,
@@ -771,9 +772,9 @@ export const styles = StyleSheet.create({
   debugDumpScrollBox: {
     height: 200,
     borderWidth: 1,
-    borderColor: "#cbd5e1",
+    borderColor: t.line,
     borderRadius: 8,
-    backgroundColor: "#f8fafc"
+    backgroundColor: t.soft
   },
   debugDumpScrollBoxTall: {
     height: 360
@@ -786,12 +787,12 @@ export const styles = StyleSheet.create({
   debugDumpMonoText: {
     fontSize: 11,
     ...(Platform.OS === "ios" ? { fontFamily: "Menlo" } : { fontFamily: "monospace" }),
-    color: "#0f172a"
+    color: t.ink
   },
   seedTestDebugToggleHint: {
     marginTop: 12,
     fontSize: 12,
-    color: "#64748b",
+    color: t.muted,
     lineHeight: 18
   },
   seedTestDebugToggleButton: {
@@ -803,7 +804,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     borderWidth: 1,
-    borderColor: "#bfdbfe",
+    borderColor: t.line,
     borderRadius: 8,
     backgroundColor: "#334155",
     width: 110,
@@ -864,7 +865,7 @@ export const styles = StyleSheet.create({
     fontWeight: "700"
   },
   line: {
-    color: "#163d7a"
+    color: t.ink
   },
   warn: {
     color: "#dc2626"
@@ -891,12 +892,12 @@ export const styles = StyleSheet.create({
     fontSize: 12
   },
   muted: {
-    color: "#4f76b3",
+    color: t.muted,
     fontSize: 12
   },
   settingsPage: {
     flex: 1,
-    backgroundColor: "#0b63c8",
+    backgroundColor: t.page,
     padding: 16,
     gap: 12
   },
@@ -906,12 +907,12 @@ export const styles = StyleSheet.create({
     alignItems: "center"
   },
   settingsTitle: {
-    color: "white",
+    color: t.ink,
     fontSize: 24,
     fontWeight: "700"
   },
   settingsClose: {
-    color: "white",
+    color: t.ink,
     fontSize: 16,
     fontWeight: "700"
   },
@@ -930,22 +931,22 @@ export const styles = StyleSheet.create({
   },
   settingsFieldInput: {
     borderWidth: 1,
-    borderColor: "#b7d4fb",
+    borderColor: t.line,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    backgroundColor: "#f4f8ff",
-    color: "#163d7a"
+    backgroundColor: t.soft,
+    color: t.ink
   },
   settingsOcrPickerWrap: {
     width: "100%",
     alignSelf: "stretch",
     minHeight: 36,
     borderRadius: 999,
-    borderColor: "#bfdbfe",
+    borderColor: t.line,
     borderWidth: 1,
     overflow: "hidden",
-    backgroundColor: "#dbeafe",
+    backgroundColor: t.soft,
     justifyContent: "center"
   },
   settingsOcrScopePickerWrap: {
@@ -996,16 +997,16 @@ export const styles = StyleSheet.create({
   },
   ruleListCellBox: {
     height: 44,
-    borderColor: "#b7d4fb",
+    borderColor: t.line,
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 7,
-    backgroundColor: "#f4f8ff",
+    backgroundColor: t.soft,
     justifyContent: "center",
     overflow: "hidden"
   },
   ruleListCellText: {
-    color: "#163d7a",
+    color: t.ink,
     fontSize: 12,
     lineHeight: 16
   },
@@ -1017,7 +1018,7 @@ export const styles = StyleSheet.create({
     maxHeight: "88%"
   },
   ocrRuleModalSheet: {
-    backgroundColor: "white",
+    backgroundColor: t.card,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingTop: 14,
@@ -1031,7 +1032,7 @@ export const styles = StyleSheet.create({
   ocrRuleModalTitle: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#163d7a",
+    color: t.ink,
     marginBottom: 4
   },
   ocrRuleModalActions: {
@@ -1063,19 +1064,19 @@ export const styles = StyleSheet.create({
   ocrRuleModalSecondaryButton: {
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#bfdbfe",
+    borderColor: t.line,
     paddingVertical: 10,
     paddingHorizontal: 16,
-    backgroundColor: "#f8fbff"
+    backgroundColor: t.card
   },
   ocrRuleModalSecondaryText: {
-    color: "#1d4ed8",
+    color: t.accent,
     fontWeight: "600",
     fontSize: 14
   },
   ocrRuleModalPrimaryButton: {
     borderRadius: 8,
-    backgroundColor: "#2563eb",
+    backgroundColor: t.button,
     paddingVertical: 10,
     paddingHorizontal: 18
   },
@@ -1085,12 +1086,12 @@ export const styles = StyleSheet.create({
     fontSize: 14
   },
   settingsLabel: {
-    color: "#163d7a",
+    color: t.ink,
     fontSize: 15,
     fontWeight: "700"
   },
   settingsSubLabel: {
-    color: "#4f76b3",
+    color: t.muted,
     fontSize: 12,
     fontWeight: "700"
   },
@@ -1104,7 +1105,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     borderRadius: 999,
-    backgroundColor: "#2563eb",
+    backgroundColor: t.button,
     paddingHorizontal: 12,
     paddingVertical: 8
   },
@@ -1123,19 +1124,19 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     borderRadius: 999,
-    backgroundColor: "#eef5ff",
+    backgroundColor: t.soft,
     borderWidth: 1,
-    borderColor: "#bfdbfe",
+    borderColor: t.line,
     paddingHorizontal: 12,
     paddingVertical: 8
   },
   hiddenTagText: {
-    color: "#1d4ed8",
+    color: t.accent,
     fontSize: 13,
     fontWeight: "700"
   },
   hiddenTagAction: {
-    color: "#1d4ed8",
+    color: t.accent,
     fontSize: 14,
     fontWeight: "700"
   },
@@ -1164,7 +1165,7 @@ export const styles = StyleSheet.create({
     alignSelf: "flex-start",
     maxWidth: "100%",
     borderRadius: 999,
-    backgroundColor: "#2563eb",
+    backgroundColor: t.button,
     overflow: "hidden"
   },
   customModulePillLabel: {
@@ -1189,9 +1190,9 @@ export const styles = StyleSheet.create({
     alignSelf: "flex-start",
     maxWidth: "100%",
     borderRadius: 999,
-    backgroundColor: "#eef5ff",
+    backgroundColor: t.soft,
     borderWidth: 1,
-    borderColor: "#bfdbfe",
+    borderColor: t.line,
     overflow: "hidden"
   },
   customModuleHiddenPillAction: {
@@ -1217,7 +1218,7 @@ export const styles = StyleSheet.create({
     width: StyleSheet.hairlineWidth,
     alignSelf: "stretch",
     minHeight: 24,
-    backgroundColor: "#bfdbfe"
+    backgroundColor: t.soft
   },
   customModuleConfigFooter: {
     flexDirection: "row",
@@ -1228,7 +1229,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: "#bfdbfe",
-    backgroundColor: "white"
+    backgroundColor: t.card
   },
   customModuleConfigSaveDisabled: {
     opacity: 0.55
@@ -1240,7 +1241,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 4
   },
   settingsOpacityInlineLabel: {
-    color: "rgba(255,255,255,0.95)",
+    color: t.ink,
     fontSize: 15,
     fontWeight: "700"
   },
@@ -1279,7 +1280,7 @@ export const styles = StyleSheet.create({
   opacityTrackPercentText: {
     fontSize: 13,
     fontWeight: "800",
-    color: "#0f172a",
+    color: t.ink,
     letterSpacing: 0.3,
     textShadowColor: "rgba(255,255,255,0.85)",
     textShadowOffset: { width: 0, height: 0 },
@@ -1304,7 +1305,7 @@ export const styles = StyleSheet.create({
   },
   securityActionButton: {
     borderRadius: 8,
-    backgroundColor: "#2563eb",
+    backgroundColor: t.button,
     paddingVertical: 10,
     alignItems: "center"
   },
@@ -1314,7 +1315,7 @@ export const styles = StyleSheet.create({
   },
   customModuleWizardSafe: {
     flex: 1,
-    backgroundColor: "#eff6ff"
+    backgroundColor: t.soft
   },
   customModuleWizardHeader: {
     flexDirection: "row",
@@ -1324,7 +1325,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: "#bfdbfe",
-    backgroundColor: "white"
+    backgroundColor: t.card
   },
   customModuleWizardTitleRow: {
     flexDirection: "row",
@@ -1337,7 +1338,7 @@ export const styles = StyleSheet.create({
   customModuleWizardTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#163d7a",
+    color: t.ink,
     flexShrink: 1
   },
   customModuleWizardHeaderCloseHit: {
@@ -1345,14 +1346,14 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 4
   },
   customModuleWizardCloseText: {
-    color: "#2563eb",
+    color: t.accent,
     fontSize: 16,
     fontWeight: "700"
   },
   customModuleWizardStep: {
     paddingHorizontal: 16,
     paddingVertical: 6,
-    color: "#4f76b3",
+    color: t.muted,
     fontSize: 12,
     fontWeight: "600"
   },
@@ -1377,7 +1378,7 @@ export const styles = StyleSheet.create({
     width: "100%",
     height: 220,
     borderRadius: 10,
-    backgroundColor: "#f0f4ff"
+    backgroundColor: t.soft
   },
   customModuleWizardKeywordInput: {
     minHeight: 120,
@@ -1392,7 +1393,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: "#bfdbfe",
-    backgroundColor: "white",
+    backgroundColor: t.card,
     flexWrap: "wrap"
   },
   customModuleWizardFooterRight: {
@@ -1406,7 +1407,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 8
   },
   customModuleWizardExitText: {
-    color: "#64748b",
+    color: t.muted,
     fontSize: 15,
     fontWeight: "600"
   },
