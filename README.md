@@ -156,6 +156,13 @@ adb push "D:\your-image-path\asset.png" /sdcard/Pictures/
 - 首次接入本地 OCR 后，需要重新安装调试包或重新打 APK，热更新无法把原生模块带进现有 App
 - 截图涉及隐私数据，但当前 OCR 不再上传到外部识别服务
 
+## 账单
+
+- 账单页支持手动记账、编辑/删除和截图批量导入；账单筛选支持日期、收支方向、金额、交易分类、支付平台和关键字。
+- 顶部周期可选全部、本年、本月、本周和今天。每日收支净额折线使用与当前列表相同的筛选条件；选“本周”时按本周一到今天展示，区间内没有交易的日期显示为零。
+- 账单保存在独立的加密文件 `bill_store.enc.json`，与资产快照分开；账单不会改变资产趋势快照。
+- 实现见 `src/components/bill/`、`src/components/bill/model.ts` 与 `src/storage/billHistoryDb.ts`。
+
 ## 调试指南（重点）
 
 ### 1) 最常用调试方式：看屏幕 + 看控制台
@@ -203,7 +210,7 @@ npm run typecheck
 
 ### 本机 `npm run apk`（Gradle `assembleRelease`）
 
-脚本 `scripts/android-release-apk.cjs` 会在打 **Release** 时传入 **仅 `armeabi-v7a` + `arm64-v8a`**，不包含 **x86 / x86_64** 的 JNI，通常能**明显减小**生成的 APK（面向真机足够）。若你**必须在 x86 模拟器上安装该 Release APK**，请自行在 `android` 目录执行不带 `-PreactNativeArchitectures` 的 `assembleRelease`，或继续使用 `expo run:android` 的 **debug** 包联调。
+脚本 `scripts/android-release-apk.cjs` 会在打 **Release** 时仅传入 **`arm64-v8a`**，适配 Redmi Note 12 Turbo 等 64 位 ARM 真机，并去掉 arm32 与 x86 / x86_64 原生库以减小 APK。若要安装到 32 位 ARM 或 x86 模拟器，请调整脚本中的 `-PreactNativeArchitectures` 参数后重新构建。
 
 `app.json` 中 `assetBundlePatterns` 已限制为 **`assets/**/*`**，避免把无关路径打进资源包。
 

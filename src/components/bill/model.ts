@@ -65,12 +65,44 @@ export function localDay(d = new Date()) {
   return [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-");
 }
 
-export const periods = ["全部", "本年", "本月", "今天"] as const;
+export const periods = ["全部", "本年", "本月", "本周", "今天"] as const;
 export function range(period: typeof periods[number], now = new Date()) {
   const today = localDay(now);
+  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
   const start = period === "本年" ? today.slice(0,4)+"-01-01" :
     period === "本月" ? today.slice(0,7)+"-01" : period === "今天" ? today : "";
-  return { start, end: start ? today : "" };
+  const periodStart = period === "本周" ? localDay(weekStart) : start;
+  return { start: periodStart, end: periodStart ? today : "" };
+}
+
+export function billDailyTrend(entries: BillEntry[], filter: Filter) {
+  const visible = selectBills(entries, filter).rows;
+  const byDate = new Map<string, { income: number; expense: number }>();
+  for (const entry of visible) {
+    const daily = byDate.get(entry.date) ?? { income: 0, expense: 0 };
+    daily[entry.type] += Math.round(entry.amount * 100);
+    byDate.set(entry.date, daily);
+  }
+  const firstVisibleDate = visible.length ? visible.reduce((min, row) => row.date < min ? row.date : min, visible[0].date) : "";
+  const lastVisibleDate = visible.length ? visible.reduce((max, row) => row.date > max ? row.date : max, visible[0].date) : "";
+  const start = filter.start || firstVisibleDate;
+  const end = filter.end || lastVisibleDate;
+  if (!start || !end) return { income: [], expense: [], net: [] };
+  const income: Array<{ date: string; total: number }> = [];
+  const expense: Array<{ date: string; total: number }> = [];
+  const net: Array<{ date: string; total: number }> = [];
+  const cursor = new Date(`${filter.start || start}T12:00:00`);
+  const last = new Date(`${filter.end || end}T12:00:00`);
+  while (cursor <= last && net.length < 4000) {
+    const date = localDay(cursor);
+    const day = byDate.get(date) ?? { income: 0, expense: 0 };
+    income.push({ date, total: day.income / 100 });
+    expense.push({ date, total: day.expense / 100 });
+    net.push({ date, total: (day.income - day.expense) / 100 });
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return { income, expense, net };
 }
 
 export function validDay(day: string) {

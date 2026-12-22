@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ParsedAsset } from "../domain/types";
 import {
+  buildTrendDashboardBundleFromSnapshots,
   combinedSummaryFromSnapshotList,
   resolveSnapshotBucketIdFromParseResult,
   type SnapshotRecord
@@ -117,5 +118,70 @@ describe("combinedSummaryFromSnapshotList", () => {
     const { total, byClass } = combinedSummaryFromSnapshotList([older, newer], [{ id: modId, keywords: ["关键词A"] }], "all");
     expect(byClass.stock).toBe(99);
     expect(total).toBe(99);
+  });
+});
+
+describe("asset trend dashboard", () => {
+  it("builds cumulative total and per platform class lines from the same snapshots", () => {
+    const snapshots: SnapshotRecord[] = [
+      {
+        id: 1,
+        importDate: "2026-01-01",
+        imageHashes: ["alipay-1", "cmb-1"],
+        assets: [
+          asset("balance", 100, "alipay_wealth", "cash"),
+          asset("fund", 50, "alipay_wealth", "fund"),
+          asset("shares", 200, "cmb_property", "stock")
+        ],
+        assetBuckets: [
+          { bucketId: "alipay_wealth", assets: [
+            asset("balance", 100, "alipay_wealth", "cash"),
+            asset("fund", 50, "alipay_wealth", "fund")
+          ] },
+          { bucketId: "cmb_property", assets: [asset("shares", 200, "cmb_property", "stock")] }
+        ]
+      },
+      {
+        id: 2,
+        importDate: "2026-01-02",
+        imageHashes: ["alipay-2", "cmb-2"],
+        assets: [
+          asset("balance", 120, "alipay_wealth", "cash"),
+          asset("fund", 60, "alipay_wealth", "fund"),
+          asset("shares", 250, "cmb_property", "stock")
+        ],
+        assetBuckets: [
+          { bucketId: "alipay_wealth", assets: [
+            asset("balance", 120, "alipay_wealth", "cash"),
+            asset("fund", 60, "alipay_wealth", "fund")
+          ] },
+          { bucketId: "cmb_property", assets: [asset("shares", 250, "cmb_property", "stock")] }
+        ]
+      }
+    ];
+    const bundle = buildTrendDashboardBundleFromSnapshots(snapshots, [], {
+      mainTrendFilter: "all",
+      platform: { alipay: "all", cmb: "all", wechat: "all" },
+      customModuleFilterById: {}
+    });
+
+    expect(bundle.mainTrend).toEqual([
+      { date: "2026-01-01", total: 350 },
+      { date: "2026-01-02", total: 430 }
+    ]);
+    expect(bundle.mainBreakdown?.map((series) => [series.assetClass, series.points.map((point) => point.total)])).toEqual([
+      ["cash", [100, 120]],
+      ["fund", [50, 60]],
+      ["stock", [200, 250]]
+    ]);
+    expect(bundle.platform.alipay.primary).toEqual([
+      { date: "2026-01-01", total: 150 },
+      { date: "2026-01-02", total: 180 }
+    ]);
+    expect(bundle.platform.alipay.breakdown?.map((series) => [series.assetClass, series.points.map((point) => point.total)])).toEqual([
+      ["cash", [100, 120]],
+      ["fund", [50, 60]]
+    ]);
+    expect(bundle.platform.cmb.breakdown?.map((series) => series.assetClass)).toEqual(["stock"]);
   });
 });

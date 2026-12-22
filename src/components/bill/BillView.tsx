@@ -3,10 +3,11 @@ import { Alert, FlatList, Pressable, Text, View } from "react-native";
 import * as Crypto from "expo-crypto";
 import type { Engine } from "../../ocr/ocrSpace";
 import { queryBillEntries, saveBillChange, type Change } from "../../storage/billHistoryDb";
-import { BILL_PLATFORM_LABEL, BILL_TRADE_TYPE_LABEL, emptyFilter, localDay, periods, range,
+import { BILL_PLATFORM_LABEL, BILL_TRADE_TYPE_LABEL, billDailyTrend, emptyFilter, localDay, periods, range,
   selectBills, toEntry, type BillEntry, type Draft, type Filter } from "./model";
 import { Button, Editor, Filters, useStyles } from "./BillForms";
 import { BatchImport } from "./BatchImport";
+import { TrendLineChart } from "../TrendLineChart";
 
 type Panel = { kind: "filter" | "import" } | { kind: "editor"; draft: Draft; existing: boolean };
 type Props = { tabs: ReactNode; top: number; engine: Engine };
@@ -25,6 +26,7 @@ export function BillPage({tabs,top,engine}: Props) {
   const lock = useRef(false);
   const list = useRef<FlatList<BillEntry>>(null);
   const data = useMemo(()=>selectBills(entries,filter),[entries,filter]);
+  const trend = useMemo(()=>billDailyTrend(entries,filter),[entries,filter]);
 
   useEffect(()=>{
     if (status !== "loading") return;
@@ -93,6 +95,11 @@ export function BillPage({tabs,top,engine}: Props) {
               <View style={s.fill}><Text style={s.sub}>支出</Text>
                 <Text numberOfLines={1} adjustsFontSizeToFit style={[s.value,s.expense]}>−{money(data.totalExpense)}</Text></View>
             </View>
+          </View>
+          <View style={s.card}>
+            <Text style={s.title}>每日收支净额（收入 − 支出，元）</Text>
+            {trend.net.length ? <TrendLineChart points={trend.net} primarySeriesLabel="净额" /> :
+              <Text style={s.sub}>所选范围暂无账单数据</Text>}
           </View>
           <View style={s.between}>
             <Text style={s.title}>交易明细 · {data.rows.length} 笔</Text>

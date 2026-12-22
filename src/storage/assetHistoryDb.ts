@@ -557,7 +557,19 @@ export async function queryTrendDashboardBundle(
   }
 ): Promise<TrendDashboardBundle> {
   const store = await readStore();
-  const snapshots = store.snapshots;
+  return buildTrendDashboardBundleFromSnapshots(store.snapshots, customModules, filters);
+}
+
+/** Build every dashboard trend from one already loaded snapshot list. */
+export function buildTrendDashboardBundleFromSnapshots(
+  snapshots: SnapshotRecord[],
+  customModules: { id: string; keywords: string[] }[],
+  filters: {
+    mainTrendFilter: TrendFilter;
+    platform: TrendDashboardPlatformFilters;
+    customModuleFilterById: Record<string, TrendFilter>;
+  }
+): TrendDashboardBundle {
   const { mainTrend, heroSummary, mainBreakdown } = queryStoredMainTrendAndHeroSummaryFromSnapshots(
     snapshots,
     filters.mainTrendFilter,

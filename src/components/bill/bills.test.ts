@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "expo-file-system";
 import { queryBillEntries, saveBillChange } from "../../storage/billHistoryDb";
 import { parseBillList } from "./billOcr";
-import { createBillDuplicateIndex, draftError, emptyFilter, filterError, localDay, possibleDuplicate, range, selectBills, toEntry, type Draft } from "./model";
+import { billDailyTrend, createBillDuplicateIndex, draftError, emptyFilter, filterError, localDay, possibleDuplicate, range, selectBills, toEntry, type Draft } from "./model";
 
 const now = new Date(2026,0,1,0,15);
 const base: Draft = { id:"a",description:"咖啡",amount:"10.10",date:"2026-01-01",type:"expense",
@@ -78,6 +78,32 @@ describe("账单编辑与筛选",()=>{
   it("拒绝反向日期和金额范围",()=>{
     expect(filterError({...emptyFilter,start:"2026-02-01",end:"2026-01-01"})).toBeTruthy();
     expect(filterError({...emptyFilter,min:"50",max:"2"})).toBeTruthy();
+  });
+  it("按当前周范围生成每日收支净额折线数据",()=>{
+    const week = range("本周", now);
+    expect(week).toEqual({start:"2025-12-29",end:"2026-01-01"});
+    const trend = billDailyTrend([first,second], {...emptyFilter,...week});
+    expect(trend.net).toEqual([
+      {date:"2025-12-29",total:0}, {date:"2025-12-30",total:0}, {date:"2025-12-31",total:0},
+      {date:"2026-01-01",total:10.1}
+    ]);
+    expect(trend.income[3].total).toBe(20.2);
+    expect(trend.expense[3].total).toBe(10.1);
+    expect(range("本周",new Date(2024,0,1))).toEqual({start:"2024-01-01",end:"2024-01-01"});
+    const emptyRange = billDailyTrend([first,second], {...emptyFilter,start:"2026-01-02",end:"2026-01-07"});
+    expect(emptyRange.net).toEqual([
+      {date:"2026-01-02",total:0}, {date:"2026-01-03",total:0}, {date:"2026-01-04",total:0},
+      {date:"2026-01-05",total:0}, {date:"2026-01-06",total:0}, {date:"2026-01-07",total:0}
+    ]);
+  });
+  it("没有选中账单时仍按显式日期范围输出零值日",()=>{
+    const trend = billDailyTrend([first], {...emptyFilter,start:"2026-01-02",end:"2026-01-03"});
+    expect(trend.net).toEqual([{date:"2026-01-02",total:0},{date:"2026-01-03",total:0}]);
+  });
+  it("额外金额筛选排除全部记录时仍保留选中周期的日期轴",()=>{
+    const trend = billDailyTrend([first], {...emptyFilter,start:"2026-01-01",end:"2026-01-03",min:"99"});
+    expect(trend.income).toEqual([{date:"2026-01-01",total:0},{date:"2026-01-02",total:0},{date:"2026-01-03",total:0}]);
+    expect(trend.expense).toEqual(trend.income);
   });
 });
 

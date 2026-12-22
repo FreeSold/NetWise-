@@ -24,6 +24,9 @@ function bumpPatchVersion(ver) {
 }
 
 function main() {
+  const originalFiles = new Map(
+    [gradlePath, appJsonPath, packageJsonPath].map((filePath) => [filePath, fs.readFileSync(filePath)])
+  );
   let gradle = fs.readFileSync(gradlePath, "utf8");
   const vcMatch = gradle.match(/versionCode\s+(\d+)/);
   if (!vcMatch) {
@@ -41,42 +44,49 @@ function main() {
   const newName = bumpPatchVersion(oldName);
   gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${newName}"`);
 
-  fs.writeFileSync(gradlePath, gradle);
+  try {
+    fs.writeFileSync(gradlePath, gradle);
 
-  const appJson = JSON.parse(fs.readFileSync(appJsonPath, "utf8"));
-  appJson.expo.version = newName;
-  if (!appJson.expo.android) {
-    appJson.expo.android = {};
-  }
-  appJson.expo.android.versionCode = newCode;
-  fs.writeFileSync(appJsonPath, `${JSON.stringify(appJson, null, 2)}\n`);
-
-  const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
-  pkg.version = newName;
-  fs.writeFileSync(packageJsonPath, `${JSON.stringify(pkg, null, 2)}\n`);
-
-  // eslint-disable-next-line no-console
-  console.log(`已更新：versionCode ${oldCode} → ${newCode}，versionName ${oldName} → ${newName}`);
-
-  const isWin = process.platform === "win32";
-  const gradleCmd = isWin ? "gradlew.bat" : "./gradlew";
-  // Windows 默认代码页常为 GBK：Gradle 富文本进度条与中文日志易乱码。先切 UTF-8，再用纯文本控制台。
-  const winPrefix = isWin ? "chcp 65001 >nul && " : "";
-  // 仅打 arm32 + arm64 的 JNI，去掉 x86 / x86_64（主要为模拟器），可明显减小 APK；真机安装一般足够。
-  // 若需在 x86 模拟器上跑本脚本打出的 Release，可临时去掉 -PreactNativeArchitectures 或改用 debug 构建。
-  const gradleArgs =
-    "assembleRelease --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a";
-  // eslint-disable-next-line no-console
-  console.log("Gradle：Release 仅包含 armeabi-v7a + arm64-v8a（不含 x86/x86_64）");
-  execSync(`${winPrefix}${gradleCmd} ${gradleArgs}`, {
-    cwd: path.join(root, "android"),
-    stdio: "inherit",
-    shell: true,
-    env: {
-      ...process.env,
-      JAVA_TOOL_OPTIONS: [process.env.JAVA_TOOL_OPTIONS, "-Dfile.encoding=UTF-8"].filter(Boolean).join(" ")
+    const appJson = JSON.parse(fs.readFileSync(appJsonPath, "utf8"));
+    appJson.expo.version = newName;
+    if (!appJson.expo.android) {
+      appJson.expo.android = {};
     }
-  });
+    appJson.expo.android.versionCode = newCode;
+    fs.writeFileSync(appJsonPath, `${JSON.stringify(appJson, null, 2)}\n`);
+
+    const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
+    pkg.version = newName;
+    fs.writeFileSync(packageJsonPath, `${JSON.stringify(pkg, null, 2)}\n`);
+
+    // eslint-disable-next-line no-console
+    console.log(`已更新：versionCode ${oldCode} → ${newCode}，versionName ${oldName} → ${newName}`);
+
+    const isWin = process.platform === "win32";
+    const gradleCmd = isWin ? "gradlew.bat" : "./gradlew";
+    // Windows 默认代码页常为 GBK：Gradle 富文本进度条与中文日志易乱码。先切 UTF-8，再用纯文本控制台。
+    const winPrefix = isWin ? "chcp 65001 >nul && " : "";
+    // Target the Redmi Note 12 Turbo with arm64-only native libraries to avoid bundling unused ABIs.
+    // For 32-bit ARM or x86 emulator builds, adjust this architecture argument before building.
+    const gradleArgs =
+    "assembleRelease --console=plain -PreactNativeArchitectures=arm64-v8a";
+    // eslint-disable-next-line no-console
+    console.log("Gradle：Release 仅包含 arm64-v8a（不含 arm32/x86/x86_64）");
+    execSync(`${winPrefix}${gradleCmd} ${gradleArgs}`, {
+      cwd: path.join(root, "android"),
+      stdio: "inherit",
+      shell: true,
+      env: {
+        ...process.env,
+        JAVA_TOOL_OPTIONS: [process.env.JAVA_TOOL_OPTIONS, "-Dfile.encoding=UTF-8"].filter(Boolean).join(" ")
+      }
+    });
+  } catch (error) {
+    for (const [filePath, content] of originalFiles) {
+      fs.writeFileSync(filePath, content);
+    }
+    throw error;
+  }
 }
 
 main();
