@@ -131,12 +131,16 @@ describe("asset trend dashboard", () => {
         assets: [
           asset("balance", 100, "alipay_wealth", "cash"),
           asset("fund", 50, "alipay_wealth", "fund"),
+          asset("policy", 25, "alipay_wealth", "insurance"),
+          asset("wealth", 40, "alipay_wealth", "wealth_management"),
           asset("shares", 200, "cmb_property", "stock")
         ],
         assetBuckets: [
           { bucketId: "alipay_wealth", assets: [
             asset("balance", 100, "alipay_wealth", "cash"),
-            asset("fund", 50, "alipay_wealth", "fund")
+            asset("fund", 50, "alipay_wealth", "fund"),
+            asset("policy", 25, "alipay_wealth", "insurance"),
+            asset("wealth", 40, "alipay_wealth", "wealth_management")
           ] },
           { bucketId: "cmb_property", assets: [asset("shares", 200, "cmb_property", "stock")] }
         ]
@@ -148,12 +152,16 @@ describe("asset trend dashboard", () => {
         assets: [
           asset("balance", 120, "alipay_wealth", "cash"),
           asset("fund", 60, "alipay_wealth", "fund"),
+          asset("policy", 30, "alipay_wealth", "insurance"),
+          asset("wealth", 45, "alipay_wealth", "wealth_management"),
           asset("shares", 250, "cmb_property", "stock")
         ],
         assetBuckets: [
           { bucketId: "alipay_wealth", assets: [
             asset("balance", 120, "alipay_wealth", "cash"),
-            asset("fund", 60, "alipay_wealth", "fund")
+            asset("fund", 60, "alipay_wealth", "fund"),
+            asset("policy", 30, "alipay_wealth", "insurance"),
+            asset("wealth", 45, "alipay_wealth", "wealth_management")
           ] },
           { bucketId: "cmb_property", assets: [asset("shares", 250, "cmb_property", "stock")] }
         ]
@@ -166,21 +174,25 @@ describe("asset trend dashboard", () => {
     });
 
     expect(bundle.mainTrend).toEqual([
-      { date: "2026-01-01", total: 350 },
-      { date: "2026-01-02", total: 430 }
+      { date: "2026-01-01", total: 415 },
+      { date: "2026-01-02", total: 505 }
     ]);
     expect(bundle.mainBreakdown?.map((series) => [series.assetClass, series.points.map((point) => point.total)])).toEqual([
       ["cash", [100, 120]],
       ["fund", [50, 60]],
-      ["stock", [200, 250]]
+      ["insurance", [25, 30]],
+      ["stock", [200, 250]],
+      ["wealth_management", [40, 45]]
     ]);
     expect(bundle.platform.alipay.primary).toEqual([
-      { date: "2026-01-01", total: 150 },
-      { date: "2026-01-02", total: 180 }
+      { date: "2026-01-01", total: 215 },
+      { date: "2026-01-02", total: 255 }
     ]);
     expect(bundle.platform.alipay.breakdown?.map((series) => [series.assetClass, series.points.map((point) => point.total)])).toEqual([
       ["cash", [100, 120]],
-      ["fund", [50, 60]]
+      ["fund", [50, 60]],
+      ["insurance", [25, 30]],
+      ["wealth_management", [40, 45]]
     ]);
     expect(bundle.platform.cmb.breakdown?.map((series) => series.assetClass)).toEqual(["stock"]);
   });
