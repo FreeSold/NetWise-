@@ -122,7 +122,7 @@ describe("combinedSummaryFromSnapshotList", () => {
 });
 
 describe("asset trend dashboard", () => {
-  it("builds cumulative total and per platform class lines from the same snapshots", () => {
+  it("builds cumulative total, platform class lines, and custom module trends from the same snapshots", () => {
     const snapshots: SnapshotRecord[] = [
       {
         id: 1,
@@ -133,7 +133,8 @@ describe("asset trend dashboard", () => {
           asset("fund", 50, "alipay_wealth", "fund"),
           asset("policy", 25, "alipay_wealth", "insurance"),
           asset("wealth", 40, "alipay_wealth", "wealth_management"),
-          asset("shares", 200, "cmb_property", "stock")
+          asset("shares", 200, "cmb_property", "stock"),
+          asset("other shares", 10, "custom", "stock")
         ],
         assetBuckets: [
           { bucketId: "alipay_wealth", assets: [
@@ -142,7 +143,8 @@ describe("asset trend dashboard", () => {
             asset("policy", 25, "alipay_wealth", "insurance"),
             asset("wealth", 40, "alipay_wealth", "wealth_management")
           ] },
-          { bucketId: "cmb_property", assets: [asset("shares", 200, "cmb_property", "stock")] }
+          { bucketId: "cmb_property", assets: [asset("shares", 200, "cmb_property", "stock")] },
+          { bucketId: "custom-stock", assets: [asset("other shares", 10, "custom", "stock")] }
         ]
       },
       {
@@ -154,7 +156,8 @@ describe("asset trend dashboard", () => {
           asset("fund", 60, "alipay_wealth", "fund"),
           asset("policy", 30, "alipay_wealth", "insurance"),
           asset("wealth", 45, "alipay_wealth", "wealth_management"),
-          asset("shares", 250, "cmb_property", "stock")
+          asset("shares", 250, "cmb_property", "stock"),
+          asset("other shares", 15, "custom", "stock")
         ],
         assetBuckets: [
           { bucketId: "alipay_wealth", assets: [
@@ -163,25 +166,27 @@ describe("asset trend dashboard", () => {
             asset("policy", 30, "alipay_wealth", "insurance"),
             asset("wealth", 45, "alipay_wealth", "wealth_management")
           ] },
-          { bucketId: "cmb_property", assets: [asset("shares", 250, "cmb_property", "stock")] }
+          { bucketId: "cmb_property", assets: [asset("shares", 250, "cmb_property", "stock")] },
+          { bucketId: "custom-stock", assets: [asset("other shares", 15, "custom", "stock")] }
         ]
       }
     ];
-    const bundle = buildTrendDashboardBundleFromSnapshots(snapshots, [], {
+    const customModules = [{ id: "custom-stock", keywords: [] }];
+    const bundle = buildTrendDashboardBundleFromSnapshots(snapshots, customModules, {
       mainTrendFilter: "all",
       platform: { alipay: "all", cmb: "all", wechat: "all" },
-      customModuleFilterById: {}
+      customModuleFilterById: { "custom-stock": "all" }
     });
 
     expect(bundle.mainTrend).toEqual([
-      { date: "2026-01-01", total: 415 },
-      { date: "2026-01-02", total: 505 }
+      { date: "2026-01-01", total: 425 },
+      { date: "2026-01-02", total: 520 }
     ]);
     expect(bundle.mainBreakdown?.map((series) => [series.assetClass, series.points.map((point) => point.total)])).toEqual([
       ["cash", [100, 120]],
       ["fund", [50, 60]],
       ["insurance", [25, 30]],
-      ["stock", [200, 250]],
+      ["stock", [210, 265]],
       ["wealth_management", [40, 45]]
     ]);
     expect(bundle.platform.alipay.primary).toEqual([
@@ -195,5 +200,12 @@ describe("asset trend dashboard", () => {
       ["wealth_management", [40, 45]]
     ]);
     expect(bundle.platform.cmb.breakdown?.map((series) => series.assetClass)).toEqual(["stock"]);
+    expect(bundle.customByModuleId["custom-stock"].primary).toEqual([
+      { date: "2026-01-01", total: 10 },
+      { date: "2026-01-02", total: 15 }
+    ]);
+    expect(bundle.customByModuleId["custom-stock"].breakdown?.map((series) => [series.assetClass, series.points.map((point) => point.total)])).toEqual([
+      ["stock", [10, 15]]
+    ]);
   });
 });
