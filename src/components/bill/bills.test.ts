@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "expo-file-system";
 import { queryBillEntries, saveBillChange } from "../../storage/billHistoryDb";
 import { parseBillList } from "./billOcr";
-import { draftError, emptyFilter, filterError, localDay, possibleDuplicate, range, selectBills, toEntry, type Draft } from "./model";
+import { createBillDuplicateIndex, draftError, emptyFilter, filterError, localDay, possibleDuplicate, range, selectBills, toEntry, type Draft } from "./model";
 
 const now = new Date(2026,0,1,0,15);
 const base: Draft = { id:"a",description:"咖啡",amount:"10.10",date:"2026-01-01",type:"expense",
@@ -15,6 +15,14 @@ function cell(text:string, left:number, top:number) {
 const parse = (...rows:string[]) => parseBillList(rows.map(text=>({text})),"hash",now);
 
 describe("账单列表识别",()=>{
+  it("索引查重与逐条查重保持一致并包含本批新增",()=>{
+    const index = createBillDuplicateIndex([first]);
+    const repeated = {...base,id:"copy"};
+    expect(index.has(repeated)).toBe(possibleDuplicate(repeated,first));
+    index.add(repeated);
+    expect(index.has({...repeated,id:"copy-2"})).toBe(true);
+    expect(index.has({...repeated,id:"other-platform",platform:"cmb"})).toBe(false);
+  });
   it("乱序坐标按行匹配，并排除汇总",()=>{
     const rows = parseBillList([
       cell("+1,200.00",500,210),cell("微信支付",20,0),cell("昨天",20,95),cell("咖啡",20,150),

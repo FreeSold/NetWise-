@@ -138,3 +138,45 @@ export function possibleDuplicate(d: Draft, other: BillEntry | Draft) {
     (!d.time || !other.time || d.time === other.time) &&
     d.description.replace(/\s/g,"") === other.description.replace(/\s/g,"");
 }
+
+/** Build lookup buckets once so batch duplicate checks avoid rescanning every existing bill. */
+export function createBillDuplicateIndex(entries: Array<BillEntry | Draft>) {
+  const imports = new Set<string>();
+  const transactions = new Set<string>();
+  const exact = new Set<string>();
+  const loose = new Set<string>();
+  const normalizedDescription = (description: string) => description.replace(/\s/g, "");
+  for (const entry of entries) {
+    if (entry.importKey) imports.add(entry.importKey);
+    if (entry.transactionId) transactions.add(`${entry.platform}\u0000${entry.transactionId}`);
+    const amount = typeof entry.amount === "number" ? entry.amount : value(entry.amount);
+    if (!Number.isFinite(amount)) continue;
+    const base = `${entry.platform}\u0000${entry.date}\u0000${entry.type}\u0000${Math.round(amount * 100)}\u0000`;
+    const description = normalizedDescription(entry.description);
+    exact.add(`${base}${entry.time ?? ""}\u0000${description}`);
+    loose.add(`${base}${description}`);
+  }
+  return {
+    has(d: Draft) {
+      if (d.importKey && imports.has(d.importKey)) return true;
+      if (d.transactionId && transactions.has(`${d.platform}\u0000${d.transactionId}`)) return true;
+      const amount = value(d.amount);
+      if (!Number.isFinite(amount)) return false;
+      const base = `${d.platform}\u0000${d.date}\u0000${d.type}\u0000${Math.round(amount * 100)}\u0000`;
+      const description = normalizedDescription(d.description);
+      return d.time
+        ? exact.has(`${base}${d.time}\u0000${description}`) || loose.has(`${base}${description}`)
+        : loose.has(`${base}${description}`);
+    },
+    add(entry: BillEntry | Draft) {
+      if (entry.importKey) imports.add(entry.importKey);
+      if (entry.transactionId) transactions.add(`${entry.platform}\u0000${entry.transactionId}`);
+      const amount = typeof entry.amount === "number" ? entry.amount : value(entry.amount);
+      if (!Number.isFinite(amount)) return;
+      const base = `${entry.platform}\u0000${entry.date}\u0000${entry.type}\u0000${Math.round(amount * 100)}\u0000`;
+      const description = normalizedDescription(entry.description);
+      exact.add(`${base}${entry.time ?? ""}\u0000${description}`);
+      loose.add(`${base}${description}`);
+    }
+  };
+}

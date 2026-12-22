@@ -6,8 +6,8 @@ import * as FileSystem from "expo-file-system";
 import * as Crypto from "expo-crypto";
 import { engineNames, paddleAvailable, recognizeDocument, type Engine } from "../../ocr/ocrSpace";
 import { Button, Editor, Field, Options, Sheet, useStyles } from "./BillForms";
-import { BILL_PLATFORM_LABEL, BILL_TRADE_TYPE_LABEL, draftError, localDay, possibleDuplicate,
-  toEntry, validDay, type BillEntry, type Draft } from "./model";
+import { BILL_PLATFORM_LABEL, BILL_TRADE_TYPE_LABEL, draftError, localDay,
+  createBillDuplicateIndex, toEntry, validDay, type BillEntry, type Draft } from "./model";
 import { parseBillList } from "./billOcr";
 
 type Candidate = { draft: Draft; source: number; selected: boolean };
@@ -30,10 +30,10 @@ export function BatchImport({ engine: initial, entries, busy, close, save }: {
   const invalid = selected.filter(i => draftError(i.draft));
   const duplicates = useMemo(() => {
     const ids = new Set<string>();
-    const seen: Draft[] = [];
+    const index = createBillDuplicateIndex(entries);
     for (const {draft} of items) {
-      if (entries.some(e => possibleDuplicate(draft,e)) || seen.some(d => possibleDuplicate(draft,d))) ids.add(draft.id);
-      seen.push(draft);
+      if (index.has(draft)) ids.add(draft.id);
+      index.add(draft);
     }
     return ids;
   },[items,entries]);
@@ -52,6 +52,7 @@ export function BatchImport({ engine: initial, entries, busy, close, save }: {
       const next: Candidate[] = [];
       const photos: Source[] = [];
       const keys = new Set<string>();
+      const duplicateIndex = createBillDuplicateIndex(entries);
       for (const {uri} of result.assets) {
         setProgress("正在识别第 " + (photos.length+1) + " / " + result.assets.length + " 张");
         try {
@@ -66,8 +67,8 @@ export function BatchImport({ engine: initial, entries, busy, close, save }: {
           const drafts = parseBillList(lines,file.md5);
           for (const draft of drafts) {
             draft.id = Crypto.randomUUID();
-            const duplicate = entries.some(e => possibleDuplicate(draft,e)) ||
-              next.some(other => possibleDuplicate(draft,other.draft));
+            const duplicate = duplicateIndex.has(draft);
+            duplicateIndex.add(draft);
             next.push({ draft, source:photos.length, selected:!duplicate });
           }
           photos.push({uri,text,status:drafts.length ? drafts.length+" 笔" : "未找到交易金额"});
