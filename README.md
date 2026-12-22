@@ -164,6 +164,11 @@ adb push "D:\your-image-path\asset.png" /sdcard/Pictures/
 - 账单保存在独立的加密文件 `bill_store.enc.json`，与资产快照分开；账单不会改变资产趋势快照。
 - 实现见 `src/components/bill/`、`src/components/bill/model.ts` 与 `src/storage/billHistoryDb.ts`。
 
+## OCR 引擎与 Release 体积
+
+- 默认 ML Kit 是 Release 中唯一的 OCR 引擎。
+- 可选 PaddleOCR、ONNX Runtime 和对应模型仅进入 Debug 构建，用于识别效果对比；Release APK 不包含这套约 31 MB 的额外原生运行库与模型。
+
 ## 调试指南（重点）
 
 ### 1) 最常用调试方式：看屏幕 + 看控制台
