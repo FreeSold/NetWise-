@@ -130,19 +130,19 @@ describe("asset trend dashboard", () => {
         imageHashes: ["alipay-1", "cmb-1"],
         assets: [
           asset("balance", 100, "alipay_wealth", "cash"),
-          asset("fund", 50, "alipay_wealth", "fund"),
           asset("policy", 25, "alipay_wealth", "insurance"),
           asset("wealth", 40, "alipay_wealth", "wealth_management"),
+          asset("fund", 50, "alipay_fund", "fund"),
           asset("shares", 200, "cmb_property", "stock"),
           asset("other shares", 10, "custom", "stock")
         ],
         assetBuckets: [
           { bucketId: "alipay_wealth", assets: [
             asset("balance", 100, "alipay_wealth", "cash"),
-            asset("fund", 50, "alipay_wealth", "fund"),
             asset("policy", 25, "alipay_wealth", "insurance"),
             asset("wealth", 40, "alipay_wealth", "wealth_management")
           ] },
+          { bucketId: "alipay_fund", assets: [asset("fund", 50, "alipay_fund", "fund")] },
           { bucketId: "cmb_property", assets: [asset("shares", 200, "cmb_property", "stock")] },
           { bucketId: "custom-stock", assets: [asset("other shares", 10, "custom", "stock")] }
         ]
@@ -153,21 +153,30 @@ describe("asset trend dashboard", () => {
         imageHashes: ["alipay-2", "cmb-2"],
         assets: [
           asset("balance", 120, "alipay_wealth", "cash"),
-          asset("fund", 60, "alipay_wealth", "fund"),
           asset("policy", 30, "alipay_wealth", "insurance"),
           asset("wealth", 45, "alipay_wealth", "wealth_management"),
+          asset("fund", 60, "alipay_fund", "fund"),
           asset("shares", 250, "cmb_property", "stock"),
           asset("other shares", 15, "custom", "stock")
         ],
         assetBuckets: [
           { bucketId: "alipay_wealth", assets: [
             asset("balance", 120, "alipay_wealth", "cash"),
-            asset("fund", 60, "alipay_wealth", "fund"),
             asset("policy", 30, "alipay_wealth", "insurance"),
             asset("wealth", 45, "alipay_wealth", "wealth_management")
           ] },
+          { bucketId: "alipay_fund", assets: [asset("fund", 60, "alipay_fund", "fund")] },
           { bucketId: "cmb_property", assets: [asset("shares", 250, "cmb_property", "stock")] },
           { bucketId: "custom-stock", assets: [asset("other shares", 15, "custom", "stock")] }
+        ]
+      },
+      {
+        id: 3,
+        importDate: "2026-01-02",
+        imageHashes: ["alipay-wealth-later"],
+        assets: [asset("balance", 130, "alipay_wealth", "cash")],
+        assetBuckets: [
+          { bucketId: "alipay_wealth", assets: [asset("balance", 130, "alipay_wealth", "cash")] }
         ]
       }
     ];
@@ -180,24 +189,24 @@ describe("asset trend dashboard", () => {
 
     expect(bundle.mainTrend).toEqual([
       { date: "2026-01-01", total: 425 },
-      { date: "2026-01-02", total: 520 }
+      { date: "2026-01-02", total: 455 }
     ]);
     expect(bundle.mainBreakdown?.map((series) => [series.assetClass, series.points.map((point) => point.total)])).toEqual([
-      ["cash", [100, 120]],
+      ["cash", [100, 130]],
       ["fund", [50, 60]],
-      ["insurance", [25, 30]],
+      ["insurance", [25, 0]],
       ["stock", [210, 265]],
-      ["wealth_management", [40, 45]]
+      ["wealth_management", [40, 0]]
     ]);
     expect(bundle.platform.alipay.primary).toEqual([
       { date: "2026-01-01", total: 215 },
-      { date: "2026-01-02", total: 255 }
+      { date: "2026-01-02", total: 190 }
     ]);
     expect(bundle.platform.alipay.breakdown?.map((series) => [series.assetClass, series.points.map((point) => point.total)])).toEqual([
-      ["cash", [100, 120]],
+      ["cash", [100, 130]],
       ["fund", [50, 60]],
-      ["insurance", [25, 30]],
-      ["wealth_management", [40, 45]]
+      ["insurance", [25, 0]],
+      ["wealth_management", [40, 0]]
     ]);
     expect(bundle.platform.cmb.breakdown?.map((series) => series.assetClass)).toEqual(["stock"]);
     expect(bundle.customByModuleId["custom-stock"].primary).toEqual([
@@ -207,5 +216,6 @@ describe("asset trend dashboard", () => {
     expect(bundle.customByModuleId["custom-stock"].breakdown?.map((series) => [series.assetClass, series.points.map((point) => point.total)])).toEqual([
       ["stock", [10, 15]]
     ]);
+    expect(bundle.heroSummary.total).toBe(455);
   });
 });

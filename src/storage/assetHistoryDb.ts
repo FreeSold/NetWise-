@@ -185,7 +185,7 @@ export function resolveSnapshotBucketIdFromParseResult(pr: ParseResult): string 
 }
 
 type MainTrendIncrementalLatestState = {
-  latestPlatform: Record<PlatformTrendFilter, SnapshotRecord | null>;
+  latestPlatformByBucket: Record<PlatformTrendFilter, Map<string, SnapshotRecord>>;
   latestCustomById: Map<string, SnapshotRecord | null>;
 };
 
@@ -193,7 +193,7 @@ type CustomModuleKeywordMeta = { id: string; compactKws: string[] };
 
 function emptyMainTrendIncrementalState(customModuleIds: string[]): MainTrendIncrementalLatestState {
   return {
-    latestPlatform: { alipay: null, cmb: null, wechat: null },
+    latestPlatformByBucket: { alipay: new Map(), cmb: new Map(), wechat: new Map() },
     latestCustomById: new Map(customModuleIds.map((id) => [id, null]))
   };
 }
@@ -205,8 +205,12 @@ function applySnapshotToMainTrendIncrementalState(
 ): void {
   const platforms: PlatformTrendFilter[] = ["alipay", "cmb", "wechat"];
   for (const p of platforms) {
-    if (collectPlatformAssetsFromSnapshot(s, p).length) {
-      state.latestPlatform[p] = pickNewerSnapshotCandidate(state.latestPlatform[p], s);
+    for (const bucketId of platformBuiltinBucketIds(p)) {
+      if (!collectPlatformBucketAssetsFromSnapshot(s, p, bucketId).length) {
+        continue;
+      }
+      const current = state.latestPlatformByBucket[p].get(bucketId) ?? null;
+      state.latestPlatformByBucket[p].set(bucketId, pickNewerSnapshotCandidate(current, s));
     }
   }
   for (const mod of modMeta) {
@@ -225,11 +229,9 @@ function byClassFromMainTrendIncrementalState(
   const byClass = emptyByClassTotals();
   const platforms: PlatformTrendFilter[] = ["alipay", "cmb", "wechat"];
   for (const p of platforms) {
-    const snap = state.latestPlatform[p];
-    if (!snap) {
-      continue;
+    for (const [bucketId, snap] of state.latestPlatformByBucket[p]) {
+      mergeByClassTotals(byClass, sumAssetsByClass(collectPlatformBucketAssetsFromSnapshot(snap, p, bucketId)));
     }
-    mergeByClassTotals(byClass, sumAssetsByClass(collectPlatformAssetsFromSnapshot(snap, p)));
   }
   for (const mod of customModules) {
     const snap = state.latestCustomById.get(mod.id) ?? null;
@@ -242,7 +244,7 @@ function byClassFromMainTrendIncrementalState(
 }
 
 /**
- * 主趋势：在每个「有资产数据的导入日」上，合并规则同 `combinedSummaryFromSnapshotList`（各平台 / 各自定义模块取截至该日的最近一条相关快照）。
+ * 主趋势：在每个「有资产数据的导入日」上，平台按各内置页面类型分别取截至该日的最近快照，自定义模块按模块取最近快照；口径与 `combinedSummaryFromSnapshotList` 相同。
  * 单次扫描 O(N + D)，避免对每个图表日再全量过滤快照。
  */
 function computeMainTrendCumulativeByClassSeries(
@@ -351,51 +353,39 @@ function queryPlatformTrendSeriesFullFromSnapshots(
   platform: PlatformTrendFilter,
   filter: TrendFilter = "all"
 ): { primary: TrendPoint[]; breakdown?: TrendSeriesBreakdown[] } {
-  if (filter !== "all") {
-    const totalsByDate = new Map<string, number>();
-    for (const snapshot of snapshots) {
-      const platformAssets = collectPlatformAssetsFromSnapshot(snapshot, platform).filter((asset) => asset.assetClass === filter);
-      if (!platformAssets.length) {
-        continue;
+  const platformSnapshots = snapshots
+    .filter((snapshot) => collectPlatformAssetsFromSnapshot(snapshot, platform).length > 0)
+    .sort((left, right) => left.importDate.localeCompare(right.importDate) || left.id - right.id);
+  const dates = [...new Set(platformSnapshots.map((snapshot) => snapshot.importDate))];
+  const latestByBucket = new Map<string, SnapshotRecord>();
+  const byDateClass = new Map<string, Record<AssetClass, number>>();
+  let snapshotIndex = 0;
+
+  for (const date of dates) {
+    while (snapshotIndex < platformSnapshots.length && platformSnapshots[snapshotIndex].importDate <= date) {
+      const snapshot = platformSnapshots[snapshotIndex++];
+      for (const bucketId of platformBuiltinBucketIds(platform)) {
+        if (collectPlatformBucketAssetsFromSnapshot(snapshot, platform, bucketId).length) {
+          latestByBucket.set(bucketId, snapshot);
+        }
       }
-      const snapshotTotal = platformAssets.reduce(
-        (sum, asset) => sum + (Number.isFinite(asset.amount) ? asset.amount : 0),
-        0
-      );
-      totalsByDate.set(
-        snapshot.importDate,
-        roundMoney((totalsByDate.get(snapshot.importDate) ?? 0) + snapshotTotal)
-      );
     }
-    const primary = [...totalsByDate.entries()]
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([date, total]) => ({ date, total: roundMoney(total) }));
-    return { primary };
+    const row = emptyByClassTotals();
+    for (const [bucketId, snapshot] of latestByBucket) {
+      mergeByClassTotals(row, sumAssetsByClass(collectPlatformBucketAssetsFromSnapshot(snapshot, platform, bucketId)));
+    }
+    byDateClass.set(date, row);
   }
 
-  const byDateClass = new Map<string, Record<AssetClass, number>>();
-  for (const snapshot of snapshots) {
-    const platformAssets = collectPlatformAssetsFromSnapshot(snapshot, platform);
-    if (!platformAssets.length) {
-      continue;
-    }
-    const date = snapshot.importDate;
-    let row = byDateClass.get(date);
-    if (!row) {
-      row = emptyByClassTotals();
-      byDateClass.set(date, row);
-    }
-    for (const asset of platformAssets) {
-      const add = Number.isFinite(asset.amount) ? asset.amount : 0;
-      row[asset.assetClass] = roundMoney(row[asset.assetClass] + add);
-    }
-  }
   const sortedDates = [...byDateClass.keys()].sort((a, b) => a.localeCompare(b));
   const primary = sortedDates.map((date) => {
     const row = byDateClass.get(date)!;
-    const total = roundMoney(ASSET_CLASSES_FOR_BREAKDOWN.reduce((s, c) => s + row[c], 0));
+    const total = filter === "all" ? roundMoney(ASSET_CLASSES_FOR_BREAKDOWN.reduce((s, c) => s + row[c], 0)) : row[filter];
     return { date, total };
   });
+  if (filter !== "all") {
+    return { primary };
+  }
   const breakdown: TrendSeriesBreakdown[] = [];
   for (const c of ASSET_CLASSES_FOR_BREAKDOWN) {
     const points = sortedDates.map((date) => ({
@@ -504,7 +494,7 @@ export async function queryStoredMainTrendAndHeroSummary(
   return queryStoredMainTrendAndHeroSummaryFromSnapshots(store.snapshots, mainTrendFilter, customModules);
 }
 
-/** 平台趋势 + 选「全部」时按资产类的分项（与主图多线口径一致：同日多快照按类相加） */
+/** 平台趋势：各内置页面类型分别取最新快照后合并，避免重复导入同一页时重复计数。 */
 export async function queryPlatformTrendSeriesFull(
   platform: PlatformTrendFilter,
   filter: TrendFilter = "all"
@@ -661,9 +651,20 @@ function mergeByClassTotals(target: Record<AssetClass, number>, part: Record<Ass
   });
 }
 
-function findLatestPlatformSnapshotInList(snapshots: SnapshotRecord[], platform: PlatformTrendFilter): SnapshotRecord | null {
-  const candidates = snapshots.filter((snap) => collectPlatformAssetsFromSnapshot(snap, platform).length > 0);
-  return pickLatestSnapshot(candidates);
+function findLatestPlatformSnapshotsByBucketInList(
+  snapshots: SnapshotRecord[],
+  platform: PlatformTrendFilter
+): Map<string, SnapshotRecord> {
+  const latestByBucket = new Map<string, SnapshotRecord>();
+  for (const snapshot of snapshots) {
+    for (const bucketId of platformBuiltinBucketIds(platform)) {
+      if (!collectPlatformBucketAssetsFromSnapshot(snapshot, platform, bucketId).length) {
+        continue;
+      }
+      latestByBucket.set(bucketId, pickNewerSnapshotCandidate(latestByBucket.get(bucketId) ?? null, snapshot));
+    }
+  }
+  return latestByBucket;
 }
 
 /** 与 `findLatestCustomModuleSnapshotInList` 的候选条件一致，供增量扫描复用 */
@@ -709,12 +710,10 @@ export function combinedSummaryFromSnapshotList(
   const platforms: PlatformTrendFilter[] = ["alipay", "cmb", "wechat"];
 
   for (const platform of platforms) {
-    const snap = findLatestPlatformSnapshotInList(snapshots, platform);
-    if (!snap) {
-      continue;
+    for (const [bucketId, snapshot] of findLatestPlatformSnapshotsByBucketInList(snapshots, platform)) {
+      const part = sumAssetsByClass(collectPlatformBucketAssetsFromSnapshot(snapshot, platform, bucketId));
+      mergeByClassTotals(byClass, part);
     }
-    const part = sumAssetsByClass(collectPlatformAssetsFromSnapshot(snap, platform));
-    mergeByClassTotals(byClass, part);
   }
 
   for (const mod of customModules) {
@@ -734,7 +733,7 @@ export function combinedSummaryFromSnapshotList(
 
 /**
  * 首页「目前为止总资产」：从持久化快照列表按规则合并（与主资金折线图数据源相同，非由折线反算）。
- * 支付宝 / 招行 / 微信各自取「含有该平台资产的最近一次导入」中该平台资产之和；
+ * 支付宝 / 招行 / 微信分别按内置页面类型取最近一次含该类资产的导入，再合并这些页面的资产；
  * 每个自定义识别模块：新数据取该模块 id 对应分桶的最近一次导入全额；旧数据仍按 OCR 关键词与内置/自定义行规则；再按资产类别合并。
  */
 export async function queryCombinedLatestSummary(
@@ -1068,9 +1067,21 @@ function platformBuiltinBucketIds(platform: PlatformTrendFilter): readonly strin
  * 旧快照：仍按 `source` 过滤。
  */
 function collectPlatformAssetsFromSnapshot(snapshot: SnapshotRecord, platform: PlatformTrendFilter): ParsedAsset[] {
-  if (snapshot.assetBuckets?.length) {
-    const allow = new Set(platformBuiltinBucketIds(platform));
-    return snapshot.assetBuckets.filter((b) => allow.has(b.bucketId)).flatMap((b) => b.assets);
+  return platformBuiltinBucketIds(platform).flatMap((bucketId) =>
+    collectPlatformBucketAssetsFromSnapshot(snapshot, platform, bucketId)
+  );
+}
+
+function collectPlatformBucketAssetsFromSnapshot(
+  snapshot: SnapshotRecord,
+  platform: PlatformTrendFilter,
+  bucketId: string
+): ParsedAsset[] {
+  if (!platformBuiltinBucketIds(platform).includes(bucketId)) {
+    return [];
   }
-  return snapshot.assets.filter((a) => belongsToPlatform(a.source, platform));
+  if (snapshot.assetBuckets?.length) {
+    return snapshot.assetBuckets.find((bucket) => bucket.bucketId === bucketId)?.assets ?? [];
+  }
+  return snapshot.assets.filter((asset) => asset.source === bucketId && belongsToPlatform(asset.source, platform));
 }
