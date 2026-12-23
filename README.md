@@ -166,8 +166,7 @@ adb push "D:\your-image-path\asset.png" /sdcard/Pictures/
 
 ## OCR 引擎与 Release 体积
 
-- 默认 ML Kit 是 Release 中唯一的 OCR 引擎。
-- 可选 PaddleOCR、ONNX Runtime 和对应模型仅进入 Debug 构建，用于识别效果对比；Release APK 不包含这套约 31 MB 的额外原生运行库与模型。
+- Debug 和 Release 均默认使用 ML Kit，可切换到 PaddleOCR。两种构建都包含 ONNX Runtime 和本地检测、识别模型。
 
 ## 调试指南（重点）
 

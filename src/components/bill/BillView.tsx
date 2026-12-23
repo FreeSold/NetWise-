@@ -20,6 +20,7 @@ export function BillPage({tabs,top,engine}: Props) {
   const s = useStyles();
   const [entries,setEntries] = useState<BillEntry[]>([]);
   const [filter,setFilter] = useState<Filter>(emptyFilter);
+  const [trendMode,setTrendMode] = useState<"net"|"expense"|"income">("net");
   const [panel,setPanel] = useState<Panel>();
   const [status,setStatus] = useState<"loading"|"ready"|"failed">("loading");
   const [saving,setSaving] = useState(false);
@@ -97,8 +98,13 @@ export function BillPage({tabs,top,engine}: Props) {
             </View>
           </View>
           <View style={s.card}>
-            <Text style={s.title}>每日收支净额（收入 − 支出，元）</Text>
-            {trend.net.length ? <TrendLineChart points={trend.net} primarySeriesLabel="净额" /> :
+            <Text style={s.title}>{trendMode === "net" ? "每日收支净额（收入 − 支出，元）" : trendMode === "expense" ? "每日支出（元）" : "每日收入（元）"}</Text>
+            <View style={s.line}>
+              <Button text="净额" active={trendMode === "net"} onPress={()=>setTrendMode("net")} />
+              <Button text="支出" active={trendMode === "expense"} onPress={()=>setTrendMode("expense")} />
+              <Button text="收入" active={trendMode === "income"} onPress={()=>setTrendMode("income")} />
+            </View>
+            {trend[trendMode].length ? <TrendLineChart points={trend[trendMode]} primarySeriesLabel={trendMode === "net" ? "净额" : trendMode === "expense" ? "支出" : "收入"} /> :
               <Text style={s.sub}>所选范围暂无账单数据</Text>}
           </View>
           <View style={s.between}>

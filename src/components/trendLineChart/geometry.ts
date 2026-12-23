@@ -54,13 +54,15 @@ export function buildNiceYTicks(
     return buildNiceYTicks(dataMax, dataMin, targetTickCount);
   }
   if (dataMin === dataMax) {
-    const c = Math.max(dataMin, 1);
-    return buildNiceYTicks(c * 0.92, c * 1.08, targetTickCount);
+    const center = dataMin;
+    const pad = Math.max(Math.abs(center) * 0.08, 1);
+    return buildNiceYTicks(center - pad, center + pad, targetTickCount);
   }
 
   const spanRaw = dataMax - dataMin;
   const pad = Math.max(spanRaw * 0.06, spanRaw * 0.02);
-  let lo = Math.max(0, dataMin - pad);
+  // Keep negative values in the domain (bill net trends commonly go below zero).
+  let lo = dataMin - pad;
   let hi = dataMax + pad;
   const span = hi - lo;
   const rough = span / Math.max(targetTickCount - 1, 1);
@@ -145,6 +147,11 @@ export function buildYBandRects(
 }
 
 export function formatYTickLabel(n: number): string {
+  // Bill trends often contain small fractional net amounts (for example -33 yuan).
+  // Preserve cents/decimals at this scale instead of rounding every tick to 0.
+  if (Math.abs(n) < 100) {
+    return Number(n.toFixed(2)).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+  }
   const r = Math.round(n);
   if (r >= 10000 && r < 100000000) {
     const wan = r / 10000;

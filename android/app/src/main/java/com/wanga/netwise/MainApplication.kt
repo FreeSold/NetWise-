@@ -23,13 +23,7 @@ class MainApplication : Application(), ReactApplication {
         object : DefaultReactNativeHost(this) {
           override fun getPackages(): List<ReactPackage> {
             val packages = PackageList(this).packages
-            // PaddleOCR is a debug-only optional engine. Keep its native runtime and models out of Release.
-            if (BuildConfig.DEBUG) {
-              val paddlePackage = Class.forName("${BuildConfig.APPLICATION_ID}.PaddlePackage")
-                .getDeclaredConstructor()
-                .newInstance() as ReactPackage
-              packages.add(paddlePackage)
-            }
+            packages.add(PaddlePackage())
             return packages
           }
 

@@ -12,3 +12,6 @@
 -keep class com.facebook.react.turbomodule.** { *; }
 
 # Add any project specific keep options here:
+# ONNX Runtime resolves Java classes and methods through JNI.
+-keep class ai.onnxruntime.** { *; }
+-keep class com.wanga.netwise.PaddleOcr { *; }
