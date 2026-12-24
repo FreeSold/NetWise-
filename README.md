@@ -277,7 +277,7 @@ eas build -p android --profile production
 - `src/components/TrendLineChart.tsx` + `src/components/trendLineChart/*`：趋势图（样式、几何、布局计算、手势已拆分）
 - `src/storage/ocrCustomRulesStore.ts`、`src/storage/customRecognitionModulesStore.ts`：规则与模块的 JSON 读写
 
-更完整的操作说明与需求归纳见项目根目录：`操作文档.md`、`需求分析文档.md`。
+更完整的项目文档见 [`docs/`](docs/)，包括操作说明、需求分析、优化计划和评审中的新需求。
 
 ## 下一步（建议）
 

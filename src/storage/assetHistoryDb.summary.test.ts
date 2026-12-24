@@ -4,6 +4,7 @@ import {
   buildTrendDashboardBundleFromSnapshots,
   combinedSummaryFromSnapshotList,
   resolveSnapshotBucketIdFromParseResult,
+  splitClassBreakdownTestAmount,
   type SnapshotRecord
 } from "./assetHistoryDb";
 
@@ -118,6 +119,15 @@ describe("combinedSummaryFromSnapshotList", () => {
     const { total, byClass } = combinedSummaryFromSnapshotList([older, newer], [{ id: modId, keywords: ["关键词A"] }], "all");
     expect(byClass.stock).toBe(99);
     expect(total).toBe(99);
+  });
+});
+
+describe("splitClassBreakdownTestAmount", () => {
+  it("covers all five asset classes and preserves the exact original amount", () => {
+    const assets = splitClassBreakdownTestAmount(12345.67);
+    expect(assets.map((item) => item.assetClass)).toEqual(["cash", "fund", "insurance", "stock", "wealth_management"]);
+    expect(assets.reduce((sum, item) => sum + item.amount, 0)).toBe(12345.67);
+    expect(assets.every((item) => item.source === "cmb_property" && item.amount > 0)).toBe(true);
   });
 });
 

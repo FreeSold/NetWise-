@@ -15,6 +15,7 @@ import { chartStyles as styles } from "./trendLineChart/chartStyles";
 import { computeTrendLineChartLayout } from "./trendLineChart/computeLayout";
 import { createTrendLineChartPanResponder } from "./trendLineChart/createPanResponder";
 import type { TrendLineChartProps } from "./trendLineChart/types";
+import { filterVisibleClassSeries } from "./trendLineChart/visibility";
 
 export type { TrendLineChartProps };
 
@@ -24,9 +25,14 @@ export const TrendLineChart = memo(
   chartTooltipOpacity = 1,
   breakdownByClass,
   primarySeriesLabel = "全部",
+  primarySeriesColor,
   renderChartHeader,
   chartTextColor,
-  hiddenClasses
+  hiddenClasses,
+  dateLabelFormatter,
+  chartHeight = 180,
+  rangeSummaryLabel,
+  xLabelCount = 4
 }: TrendLineChartProps) {
   const palette = usePalette();
   const [width, setWidth] = useState(320);
@@ -35,7 +41,7 @@ export const TrendLineChart = memo(
   const [tooltipHeight, setTooltipHeight] = useState(0);
   const [headerHeight, setHeaderHeight] = useState(0);
   const visibleDotsSelectionKeyRef = useRef<string | null>(null);
-  const height = 180;
+  const height = chartHeight;
   const paddingY = 28;
   const rightPad = 24;
 
@@ -106,13 +112,13 @@ export const TrendLineChart = memo(
     if (n === 1) {
       return [0];
     }
-    const want = Math.min(4, n);
+    const want = Math.min(Math.max(1, xLabelCount), n);
     const idx: number[] = [];
     for (let i = 0; i < want; i += 1) {
       idx.push(Math.round((i * (n - 1)) / (want - 1)));
     }
     return [...new Set(idx)].sort((a, b) => a - b);
-  }, [displayPoints.length]);
+  }, [displayPoints.length, xLabelCount]);
 
   const computed = useMemo(
     () =>
@@ -220,10 +226,9 @@ export const TrendLineChart = memo(
   const safeActiveIndex = selectedIdx >= 0 ? selectedIdx : null;
   const activeDot = safeActiveIndex === null ? null : computed.dots[safeActiveIndex];
 
-  const rangeLabel =
-    points.length <= DISPLAY_POINT_CAP
-      ? `共 ${points.length} 天有记录`
-      : `共 ${points.length} 天 · 当前 ${displayPoints[0]?.date ?? ""}～${displayPoints[displayPoints.length - 1]?.date ?? ""} · 左右拖动看历史`;
+  const rangeLabel = rangeSummaryLabel ?? (points.length <= DISPLAY_POINT_CAP
+    ? `共 ${points.length} 天有记录`
+    : `共 ${points.length} 天 · 当前 ${displayPoints[0]?.date ?? ""}～${displayPoints[displayPoints.length - 1]?.date ?? ""} · 左右拖动看历史`);
 
   return (
     <View style={styles.container} onLayout={(e) => setWidth(Math.max(280, e.nativeEvent.layout.width))}>
@@ -286,8 +291,7 @@ export const TrendLineChart = memo(
             ]}
           >
             <Svg width={computed.bufferScrollW} height={computed.plotInnerH} pointerEvents="none">
-              {computed.breakdownPaths
-                .filter((layer) => !hiddenClasses?.has(layer.assetClass))
+              {filterVisibleClassSeries(computed.breakdownPaths, hiddenClasses)
                 .map((layer) => (
                 <Path
                   key={layer.key}
@@ -300,7 +304,7 @@ export const TrendLineChart = memo(
                   opacity={0.92}
                 />
               ))}
-              <Path d={computed.path} stroke={palette.accent} strokeWidth={3} fill="none" />
+              <Path d={computed.path} stroke={primarySeriesColor ?? palette.accent} strokeWidth={3} fill="none" />
             </Svg>
             <View style={styles.panLayer} {...panResponder.panHandlers} accessibilityLabel="横向拖动查看历史数据">
               <Pressable style={StyleSheet.absoluteFill} onPress={() => setSelectedDate(null)} accessibilityRole="button" />
@@ -361,7 +365,7 @@ export const TrendLineChart = memo(
                     style={[styles.xLabelText, chartTextColor ? { color: chartTextColor } : null, { left, top: 0, width: X_LABEL_SLOT_W, textAlign: "center" }]}
                     numberOfLines={1}
                   >
-                    {dot.date.slice(5)}
+                    {dateLabelFormatter ? dateLabelFormatter(dot.date) : dot.date.slice(5)}
                   </Text>
                 );
               })}
@@ -418,6 +422,7 @@ export const TrendLineChart = memo(
               style={[
                 styles.tooltipCluster,
                 {
+                  width: Math.min(computed.plotW, 160),
                   left:
                     activeDot.x - (tooltipClusterW !== null ? tooltipClusterW : TOOLTIP_WIDTH_FALLBACK) / 2,
                   // tooltipHeight 不包含 border 三角形的布局高度，caret 尖端在 bubble 底部 -1(marginTop)
@@ -438,11 +443,13 @@ export const TrendLineChart = memo(
               }}
             >
               <View style={styles.tooltipBubble}>
-                <Text style={styles.tooltipDate}>{activeDot.date}  {activeDot.total.toFixed(2)} 元</Text>
+                <Text style={[styles.tooltipDate, { textAlign: "center" }]}>
+                  {dateLabelFormatter ? dateLabelFormatter(activeDot.date) : activeDot.date}
+                  {"\n"}{primarySeriesLabel} {activeDot.total.toFixed(2)} 元
+                </Text>
                 {breakdownByClass?.length ? (
                   <>
-                    {(breakdownByClass ?? [])
-                      .filter((ser) => !hiddenClasses?.has(ser.assetClass))
+                    {filterVisibleClassSeries(breakdownByClass, hiddenClasses)
                       .map((ser) => {
                         const pt = ser.points.find((p) => p.date === activeDot.date);
                         const v = pt?.total ?? 0;
@@ -470,13 +477,19 @@ export const TrendLineChart = memo(
     </View>
   );
 }, (prevProps, nextProps) => {
-  // 仅数据变化时重渲染，皮肤切换不触发折线图重绘
+  // Compare every render-affecting option; context updates still deliver palette changes.
   return (
     prevProps.points === nextProps.points &&
     prevProps.breakdownByClass === nextProps.breakdownByClass &&
     prevProps.primarySeriesLabel === nextProps.primarySeriesLabel &&
+    prevProps.primarySeriesColor === nextProps.primarySeriesColor &&
     prevProps.chartTooltipOpacity === nextProps.chartTooltipOpacity &&
     prevProps.chartTextColor === nextProps.chartTextColor &&
-    prevProps.hiddenClasses === nextProps.hiddenClasses
+    prevProps.hiddenClasses === nextProps.hiddenClasses &&
+    prevProps.dateLabelFormatter === nextProps.dateLabelFormatter &&
+    prevProps.chartHeight === nextProps.chartHeight &&
+    prevProps.rangeSummaryLabel === nextProps.rangeSummaryLabel &&
+    prevProps.xLabelCount === nextProps.xLabelCount &&
+    prevProps.renderChartHeader === nextProps.renderChartHeader
   );
 });

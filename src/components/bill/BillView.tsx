@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, Pressable, Text, View } from "react-native";
 import * as Crypto from "expo-crypto";
 import type { Engine } from "../../ocr/ocrSpace";
@@ -8,18 +8,20 @@ import { BILL_PLATFORM_LABEL, BILL_TRADE_TYPE_LABEL, billDailyTrend, emptyFilter
 import { Button, Editor, Filters, useStyles } from "./BillForms";
 import { BatchImport } from "./BatchImport";
 import { TrendLineChart } from "../TrendLineChart";
+import { monthFilter } from "./billHomeSummary";
+import { ActionToolbar } from "../ActionToolbar";
 
 type Panel = { kind: "filter" | "import" } | { kind: "editor"; draft: Draft; existing: boolean };
-type Props = { tabs: ReactNode; top: number; engine: Engine };
+type Props = { top: number; engine: Engine; initialMonth?: string; initialEntryId?: string };
 
 function money(amount: number) {
   return amount.toLocaleString("zh-CN",{minimumFractionDigits:2, maximumFractionDigits:2});
 }
 
-export function BillPage({tabs,top,engine}: Props) {
+export function BillPage({top,engine,initialMonth,initialEntryId}: Props) {
   const s = useStyles();
   const [entries,setEntries] = useState<BillEntry[]>([]);
-  const [filter,setFilter] = useState<Filter>(emptyFilter);
+  const [filter,setFilter] = useState<Filter>(() => initialMonth ? monthFilter(initialMonth) : emptyFilter);
   const [trendMode,setTrendMode] = useState<"net"|"expense"|"income">("net");
   const [panel,setPanel] = useState<Panel>();
   const [status,setStatus] = useState<"loading"|"ready"|"failed">("loading");
@@ -33,10 +35,15 @@ export function BillPage({tabs,top,engine}: Props) {
     if (status !== "loading") return;
     let active = true;
     queryBillEntries().then(rows=>{
-      if (active) { setEntries(rows); setStatus("ready"); }
+      if (active) {
+        setEntries(rows);
+        setStatus("ready");
+        const target = initialEntryId ? rows.find(row => row.id === initialEntryId) : undefined;
+        if (target) setPanel({kind:"editor",existing:true,draft:{...target,amount:target.amount.toFixed(2)}});
+      }
     }).catch(()=>{ if (active) setStatus("failed"); });
     return ()=>{active=false;};
-  },[status]);
+  },[status,initialEntryId]);
 
   function apply(f: Filter) {
     setFilter(f);
@@ -80,7 +87,6 @@ export function BillPage({tabs,top,engine}: Props) {
     <FlatList ref={list} data={data.rows} keyExtractor={item=>item.id}
       contentContainerStyle={{paddingHorizontal:14,paddingTop:16+top,paddingBottom:18}}
       ListHeaderComponent={<View style={{gap:12}}>
-        {tabs}
         {ready && <>
           <View style={s.card}>
             <View style={s.line}>{periods.map(p=>{
@@ -104,7 +110,8 @@ export function BillPage({tabs,top,engine}: Props) {
               <Button text="支出" active={trendMode === "expense"} onPress={()=>setTrendMode("expense")} />
               <Button text="收入" active={trendMode === "income"} onPress={()=>setTrendMode("income")} />
             </View>
-            {trend[trendMode].length ? <TrendLineChart points={trend[trendMode]} primarySeriesLabel={trendMode === "net" ? "净额" : trendMode === "expense" ? "支出" : "收入"} /> :
+            {trend[trendMode].length ? <TrendLineChart points={trend[trendMode]} primarySeriesLabel={trendMode === "net" ? "净额" : trendMode === "expense" ? "支出" : "收入"}
+              dateLabelFormatter={date => date.slice(5)} /> :
               <Text style={s.sub}>所选范围暂无账单数据</Text>}
           </View>
           <View style={s.between}>
@@ -128,11 +135,11 @@ export function BillPage({tabs,top,engine}: Props) {
         </View>
         <Text style={[s.value,s[item.type]]}>{item.type==="income" ? "+" : "−"}{money(item.amount)}</Text>
       </Pressable>} />
-    {ready && <View style={s.toolbar}>
-      <Button fill text="筛选" onPress={()=>setPanel({kind:"filter"})} />
-      <Button fill text="截图导入" onPress={()=>setPanel({kind:"import"})} />
-      <Button fill text="＋ 记一笔" active onPress={add} />
-    </View>}
+    {ready && <ActionToolbar actions={[
+      { label: "筛选", onPress: () => setPanel({ kind: "filter" }) },
+      { label: "截图导入", onPress: () => setPanel({ kind: "import" }) },
+      { label: "＋ 记一笔", primary: true, onPress: add }
+    ]} />}
     {panel?.kind==="filter" && <Filters initial={filter} apply={apply} close={close} />}
     {panel?.kind==="import" && <BatchImport engine={engine} entries={entries} busy={saving} close={close}
       save={rows=>void commit({add:rows})} />}

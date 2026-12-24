@@ -30,6 +30,23 @@ function includesAny(text: string, words: string[]): boolean {
   return words.some((word) => text.includes(word));
 }
 
+function firstAmountInTail(tail: string): { amount?: AmountMatch; hasMoreAmounts: boolean } {
+  const signedTail = /^\s*[+＋−-]/.test(tail);
+  const direct = signedTail ? undefined : afterLabel(tail);
+  if (direct) return { amount: direct, hasMoreAmounts: false };
+
+  const allMatches = [...tail.matchAll(/(?:^|[^\d,.])([+−-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?![\d,.])/g)]
+    .filter((match) => !/^\s*[%％期只个份次年月万亿]/.test(tail.slice((match.index ?? 0) + match[0].length)));
+  const matches = allMatches.filter((match) => !/^[+−-]/.test(match[1]));
+  if (!matches.length) return { hasMoreAmounts: allMatches.length > 1 };
+
+  // A row can show a balance followed by today's earnings. Prefer a decimal money
+  // token so counts such as "基金 2只 10,272.56" do not win over the balance.
+  const selected = matches.find((match) => match[1].includes(".")) ?? matches[0];
+  const amount = readAmount(selected[1]);
+  return { amount, hasMoreAmounts: allMatches.length > 1 };
+}
+
 function pickAmountByLabelWithMeta(
   scan: Scan, label: string | string[],
   options: { excludeKeywords?: string[]; lookAheadLines?: number; custom?: boolean } = {}
@@ -38,7 +55,17 @@ function pickAmountByLabelWithMeta(
   const candidates: Array<AmountMatch & { matchedLabel: string; rank: number }> = [];
   scan.lines.forEach((original, i) => {
     const line = original.replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g, "$1");
-    const matchedLabel = labels.find(l => line.includes(l) || (options.custom && compactForMatch(line).includes(l)));
+    const compactLine = options.custom ? compactForMatch(line) : line;
+    const matchedLabel = labels
+      .filter((candidate) => {
+        const text = options.custom ? compactLine : line;
+        const index = text.indexOf(candidate);
+        if (index < 0) return false;
+        const next = text[index + candidate.length];
+        // A short label must not claim a longer Chinese label (零钱 vs 零钱通).
+        return !next || !/[\u3400-\u9fff]/.test(next);
+      })
+      .sort((a, b) => b.length - a.length)[0];
     if (!matchedLabel || includesAny(line, options.excludeKeywords ?? [])) return;
     let tail: string;
     if (line.includes(matchedLabel)) {
@@ -51,16 +78,23 @@ function pickAmountByLabelWithMeta(
       for (let n = 0; n < count && end < line.length; end++) if (!/\s/.test(line[end])) n++;
       tail = line.slice(end);
     }
-    let amount = afterLabel(tail);
+    const tailAmount = firstAmountInTail(tail);
+    let amount = tailAmount.amount;
+    if (amount && tailAmount.hasMoreAmounts) {
+      scan.warnings.push(`“${matchedLabel}”后有多个金额，已取最靠前的金额，请核对。`);
+    }
     let rank = 0;
-    if (!amount && options.custom && !/[％%]/.test(tail)) {
+    if (!amount && options.custom && !/[％%]/.test(tail) && !/^\s*[+＋−-]/.test(tail)) {
       const suffix = tail.match(/^[^0-9０-９+−-]*?([+−-]?[0-9０-９].*)$/);
       if (suffix) amount = readAmount(suffix[1]);
     }
-    if (!amount && !scan.positioned && /^[\s:：（）()元]*$/.test(tail)) {
+    const yieldOnlyTail = /^\s*[+＋]\s*\d[\d,.]*\s*$/.test(tail);
+    if (!amount && ((!scan.positioned && /^[\s:：（）()元]*$/.test(tail)) || yieldOnlyTail)) {
       for (let step = 1; step <= (options.lookAheadLines ?? 1); step++) {
         const next = scan.lines[i + step];
         if (!next) break;
+        // Only borrow a standalone amount row. A nearby labeled row can belong
+        // to another asset (for example 总资产 followed by 基金 200).
         amount = readAmount(next);
         if (amount) { rank = step; break; }
         if (/[0-9收益]/.test(next)) break;
@@ -85,6 +119,7 @@ function parseByLineRules(
     assetClass: ParsedAsset["assetClass"];
     excludeKeywords?: string[];
     lookAheadLines?: number;
+    displayLabel?: string;
   }>
 ): ParsedAsset[] {
   return rules
@@ -94,7 +129,7 @@ function parseByLineRules(
         return null;
       }
       const { amount, matchedLabel } = picked;
-      const displayLabel = matchedLabel.trim() || rule.name;
+      const displayLabel = rule.displayLabel ?? (matchedLabel.trim() || rule.name);
       return safeAsset({
         name: displayLabel,
         amount,
@@ -194,7 +229,7 @@ const templates: Template[] = [
     keywords: ["招商银行", "总资产", "活期", "理财"],
     parse: (raw) =>
       parseByLineRules(raw, "cmb_property", [
-        { name: "招行活钱", label: "活钱", assetClass: "cash", excludeKeywords: ["收益"] },
+        { name: "招行活钱", label: ["活钱", "活线"], displayLabel: "活钱", assetClass: "cash", excludeKeywords: ["收益"] },
         { name: "招行活期余额", label: "活期", assetClass: "cash", excludeKeywords: ["收益"] },
         { name: "招行存款", label: "存款", assetClass: "cash", excludeKeywords: ["收益"] },
         { name: "招行个人养老金", label: ["专项", "专項"], assetClass: "insurance", excludeKeywords: ["收益"] },
@@ -292,7 +327,11 @@ function resolveScreenByKeywordCompetition(
   customModuleIds: string[];
 } {
   let bestBuiltin: { type: Template["type"]; score: number } | null = null;
+  // Generic fund and asset terms also occur on brokerage holdings pages.
+  const isBrokerageHoldings = compactText.includes("人民币账户A股") &&
+    includesAny(compactText, ["总市值", "持仓"]);
   for (const spec of BUILTIN_SCORING_SPECS) {
+    if (isBrokerageHoldings) break;
     const s = countBuiltinKeywordHits(compactText, spec.keywords);
     if (s === 0) {
       continue;

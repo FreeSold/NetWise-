@@ -22,8 +22,8 @@ export const DISPLAY_POINT_CAP = 10;
 export const PAN_LINE_BUFFER = 10;
 /** 横向拖动约多少像素视为平移 1 个时点 */
 export const PAN_PX_PER_STEP = 38;
-/** 底部日期刻度占位宽度（居中），避免贴左右边界被裁切 */
-export const X_LABEL_SLOT_W = 44;
+/** X 轴刻度占位宽度（居中）；36dp 可让首页六个短月份标签保持分离 */
+export const X_LABEL_SLOT_W = 36;
 /** 日期条相对绘图区左右多露出的安全边距 */
 export const X_LABEL_STRIP_GUTTER = 14;
 /** 折线/圆点距绘图区左右边的内缩，避免端点圆与描边被裁切 */

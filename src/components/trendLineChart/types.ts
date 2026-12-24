@@ -8,6 +8,7 @@ export type TrendLineChartProps = {
   breakdownByClass?: TrendSeriesBreakdown[];
   /** 主折线在浮层中的名称，默认「全部」 */
   primarySeriesLabel?: string;
+  primarySeriesColor?: string;
   /** 与设置页卡片透明度联动，浮窗不透明度（建议传 moduleControlOpacity，约 0.5～1） */
   chartTooltipOpacity?: number;
   /** 渲染在 container 内（浮窗与折线图同一层叠上下文）的标题行（含下拉框） */
@@ -16,4 +17,12 @@ export type TrendLineChartProps = {
   chartTextColor?: string;
   /** 被隐藏的资产类（点击图例切换），对应折线不显示 */
   hiddenClasses?: Set<AssetClass>;
+  /** Override the displayed date label for non-daily series such as monthly summaries. */
+  dateLabelFormatter?: (date: string) => string;
+  /** Optional chart height for compact dashboard previews. */
+  chartHeight?: number;
+  /** Optional summary label when point units differ from days. */
+  rangeSummaryLabel?: string;
+  /** Number of X-axis labels to display when the series is short. */
+  xLabelCount?: number;
 };

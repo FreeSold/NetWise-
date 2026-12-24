@@ -73,37 +73,32 @@ export const appStyles = (t: Palette) => StyleSheet.create({
     padding: 14,
     overflow: "visible"
   },
-  /** 资产/账单切换按钮容器 */
-  viewTabContainer: {
-    borderRadius: 14,
-    padding: 3,
-    gap: 6,
-    paddingBottom: 12
-  },
-  viewTabRow: {
+  mainNavigation: {
     flexDirection: "row",
-    gap: 2
-  },
-  /** 切换按钮 */
-  viewTabButton: {
-    flex: 1,
-    paddingVertical: 8,
+    minHeight: 64,
+    paddingHorizontal: 10,
+    paddingTop: 6,
+    paddingBottom: Platform.OS === "android" ? 5 : 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
-    borderRadius: 8
+    justifyContent: "space-around"
   },
-  /** 切换按钮选中态 */
-  viewTabButtonActive: {
-    backgroundColor: t.button
+  mainNavigationItem: {
+    flex: 1,
+    minHeight: 48,
+    marginHorizontal: 4,
+    paddingVertical: 3,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 1
   },
-  /** 切换按钮文字 */
-  viewTabButtonText: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: t.muted
+  mainNavigationIcon: {
+    fontSize: 22,
+    lineHeight: 25
   },
-  /** 切换按钮文字选中态 */
-  viewTabButtonTextActive: {
-    color: "white"
+  mainNavigationLabel: {
+    fontSize: 12
   },
   /** 账单汇总内嵌在切换栏 */
   billTabSummary: {

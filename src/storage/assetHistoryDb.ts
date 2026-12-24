@@ -763,12 +763,17 @@ function formatLocalYmd(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-function buildSeedTestAsset(name: string, source: ParsedAsset["source"], amount: number): ParsedAsset {
+function buildSeedTestAsset(
+  name: string,
+  source: ParsedAsset["source"],
+  amount: number,
+  assetClass: ParsedAsset["assetClass"] = "cash"
+): ParsedAsset {
   return {
     name,
     amount,
     currency: "CNY",
-    assetClass: "cash",
+    assetClass,
     source,
     confidence: 1,
     recognizedLabel: name,
@@ -778,6 +783,32 @@ function buildSeedTestAsset(name: string, source: ParsedAsset["source"], amount:
 
 const SEED_TEST_DAYS = 20;
 const SEED_TEST_STEP = 10000;
+const CLASS_BREAKDOWN_TEST_HASH_PREFIX = "seed-netwise-class-breakdown-";
+
+const CLASS_BREAKDOWN_TEST_WEIGHTS: Array<{
+  assetClass: AssetClass;
+  label: string;
+  weight: number;
+}> = [
+  { assetClass: "cash", label: "现金", weight: 0.4 },
+  { assetClass: "fund", label: "基金", weight: 0.25 },
+  { assetClass: "insurance", label: "保险", weight: 0.15 },
+  { assetClass: "stock", label: "股票", weight: 0.1 },
+  { assetClass: "wealth_management", label: "理财", weight: 0.1 }
+];
+
+/** Split a total into every asset class while preserving the exact cent total. */
+export function splitClassBreakdownTestAmount(total: number): ParsedAsset[] {
+  const totalCents = Math.max(0, Math.round((Number.isFinite(total) ? total : 0) * 100));
+  let assignedCents = 0;
+  return CLASS_BREAKDOWN_TEST_WEIGHTS.map(({ assetClass, label, weight }, index) => {
+    const cents = index === CLASS_BREAKDOWN_TEST_WEIGHTS.length - 1
+      ? totalCents - assignedCents
+      : Math.round(totalCents * weight);
+    assignedCents += cents;
+    return buildSeedTestAsset(`分类测试·${label}`, "cmb_property", cents / 100, assetClass);
+  });
+}
 
 /** 为支付宝 / 招行 / 微信三个内置趋势各写入 20 个时点：金额从 0 元起每档 +10000。会先移除已存在的测试快照再写入。 */
 export async function seedDefaultModuleTestData(): Promise<{ snapshotsWritten: number }> {
@@ -815,6 +846,71 @@ export async function seedDefaultModuleTestData(): Promise<{ snapshotsWritten: n
 
   await writeStore(store);
   return { snapshotsWritten: SEED_TEST_DAYS };
+}
+
+/**
+ * Add uniquely tagged multi-class snapshots for the latest CMB dates. Each test snapshot
+ * replaces the same date/bucket at the same total value, so aggregate assets stay unchanged.
+ * `clearClassBreakdownTestData` removes only these tagged rows and reveals the original rows.
+ */
+export async function seedClassBreakdownTestData(): Promise<{ snapshotsWritten: number }> {
+  const store = await readStore();
+  store.snapshots = store.snapshots.filter(
+    (snapshot) => !snapshot.imageHashes.some((hash) => hash.startsWith(CLASS_BREAKDOWN_TEST_HASH_PREFIX))
+  );
+  const baselineSnapshots = [...store.snapshots];
+  const dates = [...new Set(
+    baselineSnapshots
+      .filter((snapshot) => collectPlatformBucketAssetsFromSnapshot(snapshot, "cmb", "cmb_property").length > 0)
+      .map((snapshot) => snapshot.importDate)
+  )].sort((a, b) => a.localeCompare(b)).slice(-5);
+
+  const testSnapshots: SnapshotRecord[] = [];
+  let nextId = baselineSnapshots.length ? Math.max(...baselineSnapshots.map((snapshot) => snapshot.id)) + 1 : 1;
+  for (const date of dates) {
+    let latest: SnapshotRecord | null = null;
+    for (const snapshot of baselineSnapshots) {
+      if (snapshot.importDate > date || !collectPlatformBucketAssetsFromSnapshot(snapshot, "cmb", "cmb_property").length) {
+        continue;
+      }
+      if (!latest || isSnapshotNewerThan(latest, snapshot)) {
+        latest = snapshot;
+      }
+    }
+    if (!latest) continue;
+    const originalAssets = collectPlatformBucketAssetsFromSnapshot(latest, "cmb", "cmb_property");
+    const total = roundMoney(originalAssets.reduce((sum, asset) => sum + (Number.isFinite(asset.amount) ? asset.amount : 0), 0));
+    if (total <= 0) continue;
+
+    const assets = splitClassBreakdownTestAmount(total);
+    const id = nextId++;
+    testSnapshots.push({
+      id,
+      importDate: date,
+      imageHashes: [`${CLASS_BREAKDOWN_TEST_HASH_PREFIX}${id}`],
+      assets,
+      assetBuckets: [{ bucketId: "cmb_property", assets }],
+      seedTest: true
+    });
+  }
+
+  if (testSnapshots.length < 2) {
+    throw new Error("需要至少两天有效的招行资产快照才能生成分类折线测试数据。");
+  }
+  store.snapshots.push(...testSnapshots);
+  await writeStore(store);
+  return { snapshotsWritten: testSnapshots.length };
+}
+
+/** Remove only the unique multi-class chart fixture snapshots. */
+export async function clearClassBreakdownTestData(): Promise<number> {
+  const store = await readStore();
+  const before = store.snapshots.length;
+  store.snapshots = store.snapshots.filter(
+    (snapshot) => !snapshot.imageHashes.some((hash) => hash.startsWith(CLASS_BREAKDOWN_TEST_HASH_PREFIX))
+  );
+  await writeStore(store);
+  return before - store.snapshots.length;
 }
 
 /** 仅删除带 seedTest 标记的快照，不影响真实导入记录。 */

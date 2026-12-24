@@ -78,6 +78,21 @@ export const alerts = {
   },
   seedClearDoneTitle: "完成",
   seedClearFailedTitle: "清除失败",
+  classBreakdownSeedWrite: {
+    title: "写入多类别折线测试数据？",
+    message:
+      "仅在 Debug 版本中生效。将在已有招行快照日期加入带独立标记的五类资产快照，并保持每个日期的该平台总额不变。点「清除本组」只移除这些测试行，原快照会继续生效。",
+    confirm: "写入测试数据",
+    doneTitle: "多类别数据已写入",
+    doneMessage: (count: number) => `已写入 ${count} 天。请到资产页资金趋势折线图检查分类图例与显隐；完成后回此处点「清除本组」。`
+  },
+  classBreakdownSeedClear: {
+    title: "清除多类别折线测试数据？",
+    message: "只移除本次带独立标记的分类测试快照。原有资产快照和其他测试数据都保留。",
+    confirm: "清除本组",
+    doneTitle: "测试数据已清除",
+    doneMessage: (count: number) => `已移除 ${count} 条分类测试快照。`
+  },
   /** 加密快照库解密失败（见 AssetStoreDecryptError） */
   assetStoreReadFailedTitle: "无法读取资产快照"
 } as const;
@@ -127,6 +142,8 @@ export const labels = {
   dataCleanupTitle: "数据清理",
   seedTestDataTitle: "测试数据",
   seedWriteTestData: "写入测试数据",
+  seedWriteClassBreakdownTestData: "写入多类别图表数据",
+  seedClearClassBreakdownTestData: "清除本组",
   debugJsonToggleHint:
     "开启后显示首页各折线图 JSON、导入页写入预览与本页已存快照；关闭后隐藏。",
   snapshotsDebugPlaceholder: "（点击「刷新已存数据」）",

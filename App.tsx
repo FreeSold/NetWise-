@@ -63,6 +63,7 @@ import {
 import {
   clearAllImportHistory,
   clearCurrentDateData,
+  clearClassBreakdownTestData,
   clearSeedTestData,
   type DailySummary,
   AssetStoreDecryptError,
@@ -74,6 +75,7 @@ import {
   exportPersistedSnapshotsJsonForDebug,
   resolveSnapshotBucketIdFromParseResult,
   saveImportSnapshot,
+  seedClassBreakdownTestData,
   type SnapshotAssetBucket,
   seedDefaultModuleTestData,
   type TrendFilter,
@@ -81,6 +83,8 @@ import {
   type TrendSeriesBreakdown
 } from "./src/storage/assetHistoryDb";
 import { BillPage } from "./src/components/bill";
+import { HomeDashboard } from "./src/components/bill/HomeDashboard";
+import { ActionToolbar } from "./src/components/ActionToolbar";
 import { loadCustomRecognitionModules, saveCustomRecognitionModules } from "./src/storage/customRecognitionModulesStore";
 import { loadOcrCustomRules, normalizeOcrRuleScreenScope, saveOcrCustomRules } from "./src/storage/ocrCustomRulesStore";
 import { splitRecognitionKeywords } from "./src/utils/splitRecognitionKeywords";
@@ -88,7 +92,8 @@ import { splitRecognitionKeywords } from "./src/utils/splitRecognitionKeywords";
 export default function App() {
   const androidTopInset = Platform.OS === "android" ? (NativeStatusBar.currentHeight ?? 0) : 0;
   /** 当前主视图：资产 / 账单 */
-  const [mainView, setMainView] = useState<"asset" | "bill">("asset");
+  const [mainView, setMainView] = useState<"home" | "asset" | "bill">("home");
+  const [billNavigation, setBillNavigation] = useState<{ month: string; entryId?: string } | null>(null);
   const [selectedImageUris, setSelectedImageUris] = useState<string[]>([]);
   const [importedImageMetas, setImportedImageMetas] = useState<ImportedImageMeta[]>([]);
   const engineSetting = useEngine();
@@ -820,9 +825,9 @@ export default function App() {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
       next = [...ocrCustomRules, buildRule(id)];
     }
-    setOcrCustomRules(next);
     try {
       await saveOcrCustomRules(next);
+      setOcrCustomRules(next);
       setCustomRuleNotice(notices.customRuleSaved);
       setTimeout(() => setCustomRuleNotice(null), 2000);
       closeOcrRuleModal();
@@ -832,14 +837,16 @@ export default function App() {
     }
   }
 
-  async function handleRemoveOcrCustomRule(id: string) {
+  async function handleRemoveOcrCustomRule(id: string): Promise<boolean> {
     const next = ocrCustomRules.filter((r) => r.id !== id);
-    setOcrCustomRules(next);
     try {
       await saveOcrCustomRules(next);
+      setOcrCustomRules(next);
+      return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : errors.saveAfterDeleteFailed;
       setCustomRuleNotice(message);
+      return false;
     }
   }
 
@@ -855,8 +862,7 @@ export default function App() {
         style: "destructive",
         onPress: () =>
           void (async () => {
-            await handleRemoveOcrCustomRule(id);
-            closeOcrRuleModal();
+            if (await handleRemoveOcrCustomRule(id)) closeOcrRuleModal();
           })()
       }
     ]);
@@ -873,15 +879,17 @@ export default function App() {
   async function moveCustomModuleToHidden(moduleId: string) {
     const loaded = await loadCustomRecognitionModules();
     const nextHidden = loaded.hiddenIds.includes(moduleId) ? loaded.hiddenIds : [...loaded.hiddenIds, moduleId];
-    setHiddenCustomModuleIds(nextHidden);
     await saveCustomRecognitionModules({ modules: loaded.modules, hiddenIds: nextHidden });
+    setCustomRecognitionModules(loaded.modules);
+    setHiddenCustomModuleIds(nextHidden);
   }
 
   async function moveCustomModuleToVisible(moduleId: string) {
     const loaded = await loadCustomRecognitionModules();
     const nextHidden = loaded.hiddenIds.filter((id) => id !== moduleId);
-    setHiddenCustomModuleIds(nextHidden);
     await saveCustomRecognitionModules({ modules: loaded.modules, hiddenIds: nextHidden });
+    setCustomRecognitionModules(loaded.modules);
+    setHiddenCustomModuleIds(nextHidden);
   }
 
   function openCustomModuleConfig(m: CustomRecognitionModule) {
@@ -1217,18 +1225,45 @@ export default function App() {
     );
   }
 
-  async function runOcrForAsset(imageUri: string) {
+  async function runOcrForAsset(imageUri: string): Promise<string | null> {
     setSelectedImageUris((prev) => (prev.includes(imageUri) ? prev : [...prev, imageUri].slice(0, 6)));
-    setOcrLoading(true);
-    setOcrError(null);
     setSaveNotice(null);
     try {
       const imageHash = await computeImageHash(imageUri);
       const result = await readScreenshot(imageUri, engineSetting.engine);
       applyRecognition({ ...result, uri: imageUri, hash: imageHash });
+      return null;
     } catch (error) {
       console.error("OCR_IMPORT_FAILED", error);
-      setOcrError(formatOcrError(error));
+      return formatOcrError(error);
+    }
+  }
+
+  async function importPickedImages(
+    assets: Array<{ uri: string; name?: string | null }>,
+    remainSlots: number
+  ) {
+    if (ocrLoading) return;
+    const failures: string[] = [];
+    const selected = assets.slice(0, remainSlots);
+    setOcrLoading(true);
+    setOcrError(null);
+    try {
+      for (const [index, asset] of selected.entries()) {
+        const label = asset.name?.trim() || `第 ${index + 1} 张图片`;
+        try {
+          const localUri = await ensureLocalImportUri(asset.uri, asset.name ?? null);
+          const error = await runOcrForAsset(localUri);
+          if (error) failures.push(`${label}：${error}`);
+        } catch (error) {
+          const message = formatOcrError(error);
+          console.error("OCR_IMPORT_PREPARE_FAILED", error);
+          failures.push(`${label}：${message}`);
+        }
+      }
+      if (failures.length) {
+        setOcrError(`有 ${failures.length} 张图片未能识别，其余图片仍可继续编辑：\n${failures.join("\n")}`);
+      }
     } finally {
       setOcrLoading(false);
     }
@@ -1241,27 +1276,29 @@ export default function App() {
       setOcrError(notices.ocrMaxImages);
       return;
     }
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setOcrError(notices.ocrNoAlbumPermission);
+    // The system photo picker grants access to the selected images.
+    let picked: Awaited<ReturnType<typeof ImagePicker.launchImageLibraryAsync>>;
+    try {
+      picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: true,
+        selectionLimit: remainSlots,
+        allowsEditing: false,
+        quality: 1
+      });
+    } catch (error) {
+      if (__DEV__) console.warn("Asset photo picker failed", error);
+      setOcrError("无法打开系统相册，请重试或从文件选择。");
       return;
     }
-
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: true,
-      selectionLimit: remainSlots,
-      allowsEditing: false,
-      quality: 1
-    });
     if (picked.canceled || !picked.assets.length) {
       return;
     }
 
-    for (const asset of picked.assets.slice(0, remainSlots)) {
-      const localUri = await ensureLocalImportUri(asset.uri, asset.fileName ?? null);
-      await runOcrForAsset(localUri);
-    }
+    await importPickedImages(
+      picked.assets.map((asset) => ({ uri: asset.uri, name: asset.fileName ?? null })),
+      remainSlots
+    );
   }
 
   async function handlePickFromFiles() {
@@ -1279,10 +1316,10 @@ export default function App() {
     if (picked.canceled || !picked.assets.length) {
       return;
     }
-    for (const asset of picked.assets.slice(0, remainSlots)) {
-      const localUri = await ensureLocalImportUri(asset.uri, asset.name ?? null);
-      await runOcrForAsset(localUri);
-    }
+    await importPickedImages(
+      picked.assets.map((asset) => ({ uri: asset.uri, name: asset.name ?? null })),
+      remainSlots
+    );
   }
 
   function handleRetryRecognition() {
@@ -1301,13 +1338,10 @@ export default function App() {
 
     setOcrError(null);
     setSaveNotice(null);
-    setParsed(EMPTY_PARSE_RESULT);
-    setEditableAssets([]);
-    setImportedImageMetas([]);
-
-    for (const uri of selectedImageUris) {
-      await runOcrForAsset(uri);
-    }
+    await importPickedImages(
+      selectedImageUris.map((uri, index) => ({ uri, name: `第 ${index + 1} 张图片` })),
+      selectedImageUris.length
+    );
   }
 
   function handleDeleteImportedImage(imageUri: string) {
@@ -1452,6 +1486,52 @@ export default function App() {
     }
   }
 
+  function promptWriteClassBreakdownTestData() {
+    if (!dbReady || seedTestBusy) return;
+    Alert.alert(alerts.classBreakdownSeedWrite.title, alerts.classBreakdownSeedWrite.message, [
+      { text: common.cancel, style: "cancel" },
+      { text: alerts.classBreakdownSeedWrite.confirm, onPress: () => void executeWriteClassBreakdownTestData() }
+    ]);
+  }
+
+  async function executeWriteClassBreakdownTestData() {
+    if (!dbReady || seedTestBusy) return;
+    setSeedTestBusy(true);
+    try {
+      const result = await seedClassBreakdownTestData();
+      await refreshTrendData();
+      Alert.alert(alerts.classBreakdownSeedWrite.doneTitle, alerts.classBreakdownSeedWrite.doneMessage(result.snapshotsWritten));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : errors.unknown;
+      Alert.alert(alerts.seedWriteFailedTitle, message);
+    } finally {
+      setSeedTestBusy(false);
+    }
+  }
+
+  function promptClearClassBreakdownTestData() {
+    if (!dbReady || seedTestBusy) return;
+    Alert.alert(alerts.classBreakdownSeedClear.title, alerts.classBreakdownSeedClear.message, [
+      { text: common.cancel, style: "cancel" },
+      { text: alerts.classBreakdownSeedClear.confirm, onPress: () => void executeClearClassBreakdownTestData() }
+    ]);
+  }
+
+  async function executeClearClassBreakdownTestData() {
+    if (!dbReady || seedTestBusy) return;
+    setSeedTestBusy(true);
+    try {
+      const removed = await clearClassBreakdownTestData();
+      await refreshTrendData();
+      Alert.alert(alerts.classBreakdownSeedClear.doneTitle, alerts.classBreakdownSeedClear.doneMessage(removed));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : errors.unknown;
+      Alert.alert(alerts.seedClearFailedTitle, message);
+    } finally {
+      setSeedTestBusy(false);
+    }
+  }
+
   function updateCardOpacity(next: number) {
     setCardOpacityPercent(Math.max(30, Math.min(100, next)));
   }
@@ -1531,24 +1611,24 @@ export default function App() {
     setBiometricEnabled(nextValue);
   }
 
-  const tabs = (
-    <View style={styles.viewTabRow}>
-      <Pressable
-        style={[styles.viewTabButton, mainView === "asset" ? { backgroundColor: assetSkin.heroCardBg } : null]}
-        onPress={() => setMainView("asset")}
-      >
-        <Text style={[styles.viewTabButtonText, mainView === "asset" ? styles.viewTabButtonTextActive : { color: assetSkin.textSecondary }]}>
-          资产
-        </Text>
-      </Pressable>
-      <Pressable
-        style={[styles.viewTabButton, mainView === "bill" ? { backgroundColor: assetSkin.heroCardBg } : null]}
-        onPress={() => setMainView("bill")}
-      >
-        <Text style={[styles.viewTabButtonText, mainView === "bill" ? styles.viewTabButtonTextActive : { color: assetSkin.textSecondary }]}>
-          账单
-        </Text>
-      </Pressable>
+  const mainNavigation = (
+    <View style={[styles.mainNavigation, { backgroundColor: theme.card, borderColor: theme.line }]}>
+      {([
+        { id: "home", icon: "⌂", label: "首页" },
+        { id: "asset", icon: "▤", label: "资产" },
+        { id: "bill", icon: "▣", label: "账单" }
+      ] as const).map(item => {
+        const active = mainView === item.id;
+        return <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: active }}
+          style={[styles.mainNavigationItem, active && { backgroundColor: theme.soft }]}
+          onPress={() => {
+            if (item.id === "bill") setBillNavigation(null);
+            setMainView(item.id);
+          }}>
+          <Text style={[styles.mainNavigationIcon, { color: active ? theme.accent : theme.muted }]}>{item.icon}</Text>
+          <Text style={[styles.mainNavigationLabel, { color: active ? theme.accent : theme.muted }, active && { fontWeight: "700" }]}>{item.label}</Text>
+        </Pressable>;
+      })}
     </View>
   );
 
@@ -1995,10 +2075,13 @@ export default function App() {
         </SafeAreaView>
       </Modal>
 
-      <ScrollView style={mainView === "bill" ? { display: "none" } : undefined} nestedScrollEnabled contentContainerStyle={[styles.content, { paddingTop: 16 + androidTopInset }]}>
-        {/* 资产页签和总额 */}
-        <View style={[styles.viewTabContainer, { backgroundColor: assetDarkMode ? assetSkin.cardBgOpaque : cardBackgroundColor }]}>
-          {tabs}
+      {mainView === "home" && <HomeDashboard top={androidTopInset} assetTotal={dailySummary.total} assetReady={dbReady} assetError={dbInitError}
+        onBills={month => { setBillNavigation({ month }); setMainView("bill"); }}
+        onBillEntry={(month, entryId) => { setBillNavigation({ month, entryId }); setMainView("bill"); }}
+        onAssets={() => setMainView("asset")} onImportAssets={() => { setMainView("asset"); setManageVisible(true); setSourceModalVisible(true); }} />}
+
+      <ScrollView style={[{ flex: 1 }, mainView !== "asset" ? { display: "none" } : undefined]} nestedScrollEnabled contentContainerStyle={[styles.content, { paddingTop: 16 + androidTopInset }]}>
+        <View>
             <View style={[styles.billTabSummary, { paddingVertical: 18, borderRadius: 18, overflow: "hidden" }, blue && { backgroundColor: theme.button }]}>
               {blue && (
                 <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }}>
@@ -2013,14 +2096,6 @@ export default function App() {
               )}
               <View style={styles.billTabSummaryRow}>
                 <Text style={[styles.billTabSummaryHint, { color: blue ? "white" : theme.muted, flexShrink: 1 }]}>{labels.heroTotalHint}</Text>
-                <View style={styles.heroActions}>
-                  <Pressable style={[styles.manageButton, modulePressOpacityStyle(), { backgroundColor: assetSkin.btnBg }]} onPress={() => setManageVisible(true)}>
-                    <Text style={styles.manageButtonText}>{labels.importButton}</Text>
-                  </Pressable>
-                  <Pressable style={[styles.settingsGearButton, modulePressOpacityStyle(), { backgroundColor: assetSkin.btnBg }]} onPress={() => { setSettingsVisible(true); }}>
-                    <Text style={styles.settingsGearText}>⚙</Text>
-                  </Pressable>
-                </View>
               </View>
               <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.billTabSummaryTotal, {
                 color: blue ? "white" : theme.ink, fontSize: 38, fontFamily: paper ? "serif" : undefined
@@ -2198,10 +2273,18 @@ export default function App() {
         </View>
       </ScrollView>
 
+      {mainView === "asset" && <ActionToolbar actions={[
+        { label: "导入", primary: true, onPress: () => { setManageVisible(true); setSourceModalVisible(true); } },
+        { label: "设置", onPress: () => setSettingsVisible(true) }
+      ]} />}
+
       {mainView === "bill" && (
-        <BillPage top={androidTopInset} engine={engineSetting.engine}
-          tabs={<View style={[styles.viewTabContainer, { backgroundColor: theme.card, paddingBottom: 3 }]}>{tabs}</View>} />
+        <BillPage key={`${billNavigation?.month ?? "all"}-${billNavigation?.entryId ?? ""}`}
+          top={androidTopInset} engine={engineSetting.engine}
+          initialMonth={billNavigation?.month} initialEntryId={billNavigation?.entryId} />
       )}
+
+      {mainNavigation}
 
       {settingsVisible ? (
         <SafeAreaView style={[styles.pageOverlay, { paddingTop: 16 + androidTopInset }]}>
@@ -2509,6 +2592,26 @@ export default function App() {
                 </Pressable>
               </View>
             </View>
+            {__DEV__ ? (
+              <View style={[styles.clearActionRowModal, { marginTop: 8 }]}>
+                <Pressable
+                  style={[styles.clearActionButtonBlue, { backgroundColor: assetSkin.btnBg }, modulePressOpacityStyle(!dbReady || seedTestBusy ? 0.45 : 1)]}
+                  disabled={!dbReady || seedTestBusy}
+                  onPress={promptWriteClassBreakdownTestData}
+                >
+                  <Text style={styles.clearActionText}>
+                    {seedTestBusy ? common.processing : labels.seedWriteClassBreakdownTestData}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.clearActionButtonDanger, modulePressOpacityStyle(!dbReady || seedTestBusy ? 0.45 : 1)]}
+                  disabled={!dbReady || seedTestBusy}
+                  onPress={promptClearClassBreakdownTestData}
+                >
+                  <Text style={styles.clearActionText}>{labels.seedClearClassBreakdownTestData}</Text>
+                </Pressable>
+              </View>
+            ) : null}
             <Text style={[styles.seedTestDebugToggleHint, assetDarkMode && { color: assetSkin.hintTextColor }]}>{labels.debugJsonToggleHint}</Text>
             <Pressable
               style={[styles.securityActionButton, modulePressOpacityStyle(), styles.seedTestDebugToggleButton]}

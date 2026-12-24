@@ -93,7 +93,9 @@ export function computeTrendLineChartLayout(input: {
   const chartRight = width - rightPad;
   const plotW = Math.max(chartRight - chartLeft, 1);
   const plotInnerH = Math.max(1, height - paddingY * 2);
-  const denom = Math.max(1, DISPLAY_POINT_CAP - 1);
+  // Short series (such as six monthly dashboard points) should fill the plot;
+  // longer series keep the existing 10 point window used for horizontal panning.
+  const denom = Math.max(1, Math.min(DISPLAY_POINT_CAP, points.length) - 1);
   const lineUsableW = Math.max(1, plotW - 2 * LINE_X_INSET);
   const plotStep = lineUsableW / denom;
 
