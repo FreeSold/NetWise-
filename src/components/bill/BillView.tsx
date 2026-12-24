@@ -136,9 +136,9 @@ export function BillPage({top,engine,initialMonth,initialEntryId}: Props) {
         <Text style={[s.value,s[item.type]]}>{item.type==="income" ? "+" : "−"}{money(item.amount)}</Text>
       </Pressable>} />
     {ready && <ActionToolbar actions={[
-      { label: "筛选", onPress: () => setPanel({ kind: "filter" }) },
+      { label: "＋ 记一笔", primary: true, onPress: add },
       { label: "截图导入", onPress: () => setPanel({ kind: "import" }) },
-      { label: "＋ 记一笔", primary: true, onPress: add }
+      { label: "筛选", onPress: () => setPanel({ kind: "filter" }) }
     ]} />}
     {panel?.kind==="filter" && <Filters initial={filter} apply={apply} close={close} />}
     {panel?.kind==="import" && <BatchImport engine={engine} entries={entries} busy={saving} close={close}

@@ -85,6 +85,8 @@ import {
 import { BillPage } from "./src/components/bill";
 import { HomeDashboard } from "./src/components/bill/HomeDashboard";
 import { ActionToolbar } from "./src/components/ActionToolbar";
+import { MineDashboard } from "./src/components/MineDashboard";
+import { CalendarPage } from "./src/components/CalendarPage";
 import { loadCustomRecognitionModules, saveCustomRecognitionModules } from "./src/storage/customRecognitionModulesStore";
 import { loadOcrCustomRules, normalizeOcrRuleScreenScope, saveOcrCustomRules } from "./src/storage/ocrCustomRulesStore";
 import { splitRecognitionKeywords } from "./src/utils/splitRecognitionKeywords";
@@ -92,7 +94,7 @@ import { splitRecognitionKeywords } from "./src/utils/splitRecognitionKeywords";
 export default function App() {
   const androidTopInset = Platform.OS === "android" ? (NativeStatusBar.currentHeight ?? 0) : 0;
   /** 当前主视图：资产 / 账单 */
-  const [mainView, setMainView] = useState<"home" | "asset" | "bill">("home");
+  const [mainView, setMainView] = useState<"home" | "asset" | "bill" | "calendar" | "mine">("home");
   const [billNavigation, setBillNavigation] = useState<{ month: string; entryId?: string } | null>(null);
   const [selectedImageUris, setSelectedImageUris] = useState<string[]>([]);
   const [importedImageMetas, setImportedImageMetas] = useState<ImportedImageMeta[]>([]);
@@ -104,7 +106,7 @@ export default function App() {
   const [sourceModalVisible, setSourceModalVisible] = useState(false);
   const [previewModalVisible, setPreviewModalVisible] = useState(false);
   const [manageVisible, setManageVisible] = useState(false);
-  const [settingsVisible, setSettingsVisible] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<"app" | "data" | null>(null);
   const [previewIndex, setPreviewIndex] = useState(0);
   const [clearMode, setClearMode] = useState<"today" | "all" | null>(null);
   const [clearAllStep2, setClearAllStep2] = useState(false);
@@ -1616,7 +1618,9 @@ export default function App() {
       {([
         { id: "home", icon: "⌂", label: "首页" },
         { id: "asset", icon: "▤", label: "资产" },
-        { id: "bill", icon: "▣", label: "账单" }
+        { id: "bill", icon: "▣", label: "账单" },
+        { id: "calendar", icon: "▦", label: "日历" },
+        { id: "mine", icon: "人", label: "我的" }
       ] as const).map(item => {
         const active = mainView === item.id;
         return <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: active }}
@@ -2080,6 +2084,13 @@ export default function App() {
         onBillEntry={(month, entryId) => { setBillNavigation({ month, entryId }); setMainView("bill"); }}
         onAssets={() => setMainView("asset")} onImportAssets={() => { setMainView("asset"); setManageVisible(true); setSourceModalVisible(true); }} />}
 
+      {mainView === "mine" && <MineDashboard top={androidTopInset} themeName={theme.name}
+        engineName={engineNames[engineSetting.engine]}
+        onOpenAppSettings={() => setSettingsSection("app")}
+        onOpenDataManagement={() => setSettingsSection("data")} />}
+
+      {mainView === "calendar" && <CalendarPage top={androidTopInset} />}
+
       <ScrollView style={[{ flex: 1 }, mainView !== "asset" ? { display: "none" } : undefined]} nestedScrollEnabled contentContainerStyle={[styles.content, { paddingTop: 16 + androidTopInset }]}>
         <View>
             <View style={[styles.billTabSummary, { paddingVertical: 18, borderRadius: 18, overflow: "hidden" }, blue && { backgroundColor: theme.button }]}>
@@ -2275,7 +2286,7 @@ export default function App() {
 
       {mainView === "asset" && <ActionToolbar actions={[
         { label: "导入", primary: true, onPress: () => { setManageVisible(true); setSourceModalVisible(true); } },
-        { label: "设置", onPress: () => setSettingsVisible(true) }
+        { label: "设置", onPress: () => setSettingsSection("app") }
       ]} />}
 
       {mainView === "bill" && (
@@ -2286,11 +2297,13 @@ export default function App() {
 
       {mainNavigation}
 
-      {settingsVisible ? (
+      {settingsSection ? (
         <SafeAreaView style={[styles.pageOverlay, { paddingTop: 16 + androidTopInset }]}>
           <View style={styles.settingsHeader}>
-            <Text style={[styles.settingsTitle, assetDarkMode && { color: assetSkin.hintTextColor }]}>{labels.settingsTitle}</Text>
-            <Pressable onPress={() => setSettingsVisible(false)}>
+            <Text style={[styles.settingsTitle, assetDarkMode && { color: assetSkin.hintTextColor }]}>
+              {settingsSection === "app" ? labels.settingsTitle : labels.settingsDataTitle}
+            </Text>
+            <Pressable onPress={() => setSettingsSection(null)}>
               <Text style={[styles.settingsClose, assetDarkMode && { color: assetSkin.hintTextColor }]}>{common.done}</Text>
             </Pressable>
           </View>
@@ -2300,6 +2313,7 @@ export default function App() {
             contentContainerStyle={styles.settingsScrollContent}
             showsVerticalScrollIndicator={false}
           >
+          {settingsSection === "app" ? <>
           {picker}
           <EnginePicker {...engineSetting} />
           <View style={styles.settingsOpacityBarRow}>
@@ -2337,6 +2351,8 @@ export default function App() {
 
             </View>
           </View>
+          </> : null}
+          {settingsSection === "data" ? (
           <View style={[styles.settingsCard, { backgroundColor: assetDarkMode ? assetSkin.cardBgOpaque : cardBackgroundColor }]}>
             <View style={styles.settingsLabelHintRow}>
               <Text style={[styles.settingsLabel, { color: assetSkin.cardTitleColor }]}>{labels.privacyTitle}</Text>
@@ -2350,6 +2366,8 @@ export default function App() {
               <Text style={[styles.muted, assetDarkMode && { color: assetSkin.hintTextColor }]}>{labels.biometricUnavailable}</Text>
             )}
           </View>
+          ) : null}
+          {settingsSection === "app" ? <>
           <View style={[styles.settingsCard, { backgroundColor: assetDarkMode ? assetSkin.cardBgOpaque : cardBackgroundColor }]}>
             <View style={styles.settingsLabelHintRow}>
               <Text style={[styles.settingsLabel, { color: assetSkin.cardTitleColor }]}>{labels.moduleDisplayTitle}</Text>
@@ -2508,6 +2526,8 @@ export default function App() {
               <Text style={styles.securityActionButtonText}>{labels.addRule}</Text>
             </Pressable>
           </View>
+          </> : null}
+          {settingsSection === "data" ? <>
           {debugJsonDumpsVisible ? (
             <View style={[styles.settingsCard, { backgroundColor: assetDarkMode ? assetSkin.cardBgOpaque : cardBackgroundColor }]}>
               <View style={styles.settingsLabelHintRow}>
@@ -2622,6 +2642,7 @@ export default function App() {
               </Text>
             </Pressable>
           </View>
+          </> : null}
           </ScrollView>
         </SafeAreaView>
       ) : null}

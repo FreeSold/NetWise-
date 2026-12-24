@@ -15,12 +15,19 @@
     },
     "android": {
       "package": "com.wanga.netwise",
-      "versionCode": 33
+      "versionCode": 33,
+      "permissions": ["READ_CALENDAR", "WRITE_CALENDAR"]
     },
     "plugins": [
       "expo-dev-client",
       "expo-asset",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "NetWise 仅在你打开日历功能后读取和写入日程，用于显示手机日历事件和保存你创建的日程。"
+        }
+      ]
     ]
   }
 }

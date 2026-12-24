@@ -182,7 +182,7 @@ export const labels = {
   quickStatStock: "股票",
   quickStatWealth: "理财",
   debugTrendDumpTitle: "本图折线数据结构（调试）",
-  settingsTitle: "设置",
+  settingsTitle: "应用设置",
   settingsDataTitle: "数据管理",
   opacityLabel: "透明度：",
   privacyTitle: "隐私与安全",
