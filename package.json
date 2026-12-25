@@ -1,6 +1,6 @@
 {
   "name": "netwise-mobile",
-  "version": "1.0.23",
+  "version": "1.0.24",
   "private": true,
   "main": "node_modules/expo/AppEntry.js",
   "scripts": {
@@ -34,6 +34,7 @@
     "expo-local-authentication": "~16.0.5",
     "expo-secure-store": "~14.2.4",
     "expo-status-bar": "~2.2.3",
+    "lunar-javascript": "^1.7.9",
     "react": "19.0.0",
     "react-native": "0.79.6",
     "react-native-safe-area-context": "5.4.0",

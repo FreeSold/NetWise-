@@ -87,11 +87,13 @@ import { HomeDashboard } from "./src/components/bill/HomeDashboard";
 import { ActionToolbar } from "./src/components/ActionToolbar";
 import { MineDashboard } from "./src/components/MineDashboard";
 import { CalendarPage } from "./src/components/CalendarPage";
+import { TodayMessages } from "./src/components/TodayMessages";
 import { loadCustomRecognitionModules, saveCustomRecognitionModules } from "./src/storage/customRecognitionModulesStore";
 import { loadOcrCustomRules, normalizeOcrRuleScreenScope, saveOcrCustomRules } from "./src/storage/ocrCustomRulesStore";
 import { splitRecognitionKeywords } from "./src/utils/splitRecognitionKeywords";
 
 export default function App() {
+  const [revision,refreshMessages]=useState(0);
   const androidTopInset = Platform.OS === "android" ? (NativeStatusBar.currentHeight ?? 0) : 0;
   /** 当前主视图：资产 / 账单 */
   const [mainView, setMainView] = useState<"home" | "asset" | "bill" | "calendar" | "mine">("home");
@@ -2079,19 +2081,20 @@ export default function App() {
         </SafeAreaView>
       </Modal>
 
-      {mainView === "home" && <HomeDashboard top={androidTopInset} assetTotal={dailySummary.total} assetReady={dbReady} assetError={dbInitError}
+      <TodayMessages page={mainView} top={androidTopInset} revision={revision}/>
+      {mainView === "home" && <HomeDashboard top={0} assetTotal={dailySummary.total} assetReady={dbReady} assetError={dbInitError}
         onBills={month => { setBillNavigation({ month }); setMainView("bill"); }}
         onBillEntry={(month, entryId) => { setBillNavigation({ month, entryId }); setMainView("bill"); }}
         onAssets={() => setMainView("asset")} onImportAssets={() => { setMainView("asset"); setManageVisible(true); setSourceModalVisible(true); }} />}
 
-      {mainView === "mine" && <MineDashboard top={androidTopInset} themeName={theme.name}
+      {mainView === "mine" && <MineDashboard top={0} themeName={theme.name}
         engineName={engineNames[engineSetting.engine]}
         onOpenAppSettings={() => setSettingsSection("app")}
         onOpenDataManagement={() => setSettingsSection("data")} />}
 
-      {mainView === "calendar" && <CalendarPage top={androidTopInset} />}
+      {mainView === "calendar" && <CalendarPage top={androidTopInset} changed={()=>refreshMessages(x=>x+1)} />}
 
-      <ScrollView style={[{ flex: 1 }, mainView !== "asset" ? { display: "none" } : undefined]} nestedScrollEnabled contentContainerStyle={[styles.content, { paddingTop: 16 + androidTopInset }]}>
+      <ScrollView style={[{ flex: 1 }, mainView !== "asset" ? { display: "none" } : undefined]} nestedScrollEnabled contentContainerStyle={[styles.content, { paddingTop: 16 }]}>
         <View>
             <View style={[styles.billTabSummary, { paddingVertical: 18, borderRadius: 18, overflow: "hidden" }, blue && { backgroundColor: theme.button }]}>
               {blue && (
@@ -2291,7 +2294,7 @@ export default function App() {
 
       {mainView === "bill" && (
         <BillPage key={`${billNavigation?.month ?? "all"}-${billNavigation?.entryId ?? ""}`}
-          top={androidTopInset} engine={engineSetting.engine}
+          top={0} engine={engineSetting.engine}
           initialMonth={billNavigation?.month} initialEntryId={billNavigation?.entryId} />
       )}
 

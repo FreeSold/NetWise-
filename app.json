@@ -4,7 +4,7 @@
     "slug": "netwise",
     "scheme": "netwise",
     "icon": "./assets/icon.png",
-    "version": "1.0.23",
+    "version": "1.0.24",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "assetBundlePatterns": [
@@ -15,8 +15,11 @@
     },
     "android": {
       "package": "com.wanga.netwise",
-      "versionCode": 33,
-      "permissions": ["READ_CALENDAR", "WRITE_CALENDAR"]
+      "versionCode": 34,
+      "permissions": [
+        "READ_CALENDAR",
+        "WRITE_CALENDAR"
+      ]
     },
     "plugins": [
       "expo-dev-client",
